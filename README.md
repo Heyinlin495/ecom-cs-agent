@@ -196,6 +196,63 @@ docker run --rm -p 8000:8000 --env-file .env -v "$PWD/data:/app/data" --init eco
 > `docker-compose.yml` 里 `env_file` 用了 `required: false`（Compose ≥ 2.24）。老版本 Compose 会报 `Additional property required is not allowed`，删掉这两行、改成 `env_file: [.env]` 即可。
 > Dockerfile / compose / `.dockerignore` 在 `.gitattributes` 里锁了 **LF** —— 本机 `core.autocrlf=true`，CRLF 的 Dockerfile 会让 `RUN` 报 `/bin/sh: Syntax error`。
 
+### 2.10 CI/CD（GitHub Actions）
+
+| 工作流 | 触发 | 做什么 |
+|---|---|---|
+| `.github/workflows/ci.yml` | PR、以及被 deploy 复用 | 装依赖 → 校验 `.bat` 仍是 ASCII+CRLF → `pytest -q` |
+| `.github/workflows/deploy.yml` | push 到 `main`、手动触发 | 复用 ci.yml 跑测试 → 构建镜像推 GHCR → scp 编排文件 → SSH `docker compose pull && up -d` → 健康检查 |
+
+两个工作流共用一份测试定义：`deploy.yml` 用 `workflow_call` 调 `ci.yml`，所以**测试不通过就不会有镜像、更不会部署**；`ci.yml` 自己不监听 push，同一次推送不会把测试跑两遍。镜像打两个标签：`sha-<40 位 commit>`（部署用，可精确回滚）和 `latest`。
+
+**需要在 GitHub 里配置的密钥**（Settings → Secrets and variables → Actions）：
+
+| 名称 | 类型 | 必需 | 说明 |
+|---|---|---|---|
+| `SERVER_HOST` | Secret | ✅ | 服务器 IP 或域名 |
+| `SERVER_USER` | Secret | ✅ | SSH 用户（建议专用部署账号，不要用 root） |
+| `SERVER_SSH_KEY` | Secret | ✅ | 部署私钥**全文**（含 `-----BEGIN...` 两行）。公钥放服务器 `~/.ssh/authorized_keys` |
+| `SERVER_PORT` | Secret | ⬜ | SSH 端口，默认 22 |
+| `SERVER_KNOWN_HOSTS` | Secret | ⬜ | 服务器主机公钥（`ssh-keyscan -H <host>` 的输出）。不配则退化为运行时 keyscan，首连挡不住 MITM |
+| `GHCR_PAT` | Secret | ⬜ | 仅当 GHCR 包保持 private 时需要（classic PAT，勾 `read:packages`）。包设为 public 则完全不用配 |
+| `DEPLOY_PATH` | **Variable** | ⬜ | 服务器上的部署目录，默认 `/opt/ecom-cs-agent`（非敏感，放 Variables 而不是 Secrets） |
+
+> 不需要配 `GITHUB_TOKEN`：它由 Actions 自动注入，推 GHCR 用的是它（`permissions: packages: write`），不用 Docker Hub 账号。
+
+**一次性服务器准备**：
+
+```bash
+# 1. 生成专用部署密钥（本地执行，不要设密码短语）
+ssh-keygen -t ed25519 -C "gha-ecom-cs" -f ~/.ssh/gha_ecom_cs -N ""
+#    私钥全文 → GitHub Secret SERVER_SSH_KEY
+#    公钥追加到服务器 ~/.ssh/authorized_keys
+
+# 2. 服务器上准备目录与 .env（.env 不进仓库，也不由 CI 覆盖）
+sudo mkdir -p /opt/ecom-cs-agent && sudo chown $USER /opt/ecom-cs-agent
+#    把本地 .env 传上去后按需改：APP_PORT=8000、APP_TZ=Asia/Shanghai、COOKIE_SECURE=true（上了 HTTPS）、DEMO_MODE=false
+
+# 3. GHCR 包可见性（首次构建后：GitHub → Packages → ecom-cs-agent → Settings）
+#    选 public 则服务器可匿名 pull；保持 private 则配 GHCR_PAT 由流程自动 docker login
+```
+
+**端口与反向代理**：`docker-compose.prod.yml` 默认只绑 `127.0.0.1:8000`，终端用户通过 Caddy / nginx 进来：
+
+```caddy
+cs.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+> SSE 要求反代**关掉响应缓冲**（Caddy 默认不缓冲，nginx 需 `proxy_buffering off;`），否则流式回答会整段吐出。
+> 直连（不用反代）时在服务器 `.env` 里加 `BIND_ADDR=0.0.0.0`，并自己确认防火墙。
+
+**回滚**：镜像按 commit 打了标签，服务器上换标签即可，无需重新构建：
+
+```bash
+cd /opt/ecom-cs-agent
+IMAGE_TAG=sha-<上一个 commit> docker compose -f docker-compose.prod.yml up -d
+```
+
 ---
 
 ## 3. 演示账号

@@ -1,0 +1,63 @@
+name: CI
+
+# PR 时跑测试。push 到 main 时不在这里跑，而是由 deploy.yml 通过 workflow_call
+# 复用本文件 —— 否则同一次推送会把测试跑两遍，且部署可能抢在测试结束之前。
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# 同一个 PR 连续推两次，取消上一次还在跑的（测试是幂等的，没必要排队浪费）
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # conftest 会把 LLM_MODE 强制成 mock，并把 SQLite / Chroma 指到临时目录，
+      # 所以 CI 不需要任何模型密钥；这里只补时间口径（默认值也一致，写出来防止漂移）
+      APP_TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+
+      - name: 安装依赖
+        run: pip install -r requirements-lock.txt
+
+      # 这个项目的 .bat 必须 ASCII + CRLF：cmd.exe 按 CR 切行，纯 LF 或中文注释
+      # 会让解析器把行切成碎片（'s' 不是内部或外部命令）。历史上踩过，加一道闸。
+      - name: 校验 .bat 编码与行尾
+        run: |
+          python - <<'PY'
+          import pathlib, sys
+          bad = []
+          for p in pathlib.Path(".").glob("*.bat"):
+              raw = p.read_bytes()
+              if raw.startswith(b"\xef\xbb\xbf"):
+                  bad.append(f"{p}: 带 BOM")
+              if any(b > 0x7F for b in raw):
+                  bad.append(f"{p}: 含非 ASCII 字节")
+              if b"\n" in raw.replace(b"\r\n", b""):
+                  bad.append(f"{p}: 有裸 LF 行")
+          print("\n".join(bad) if bad else "bat 文件编码 OK")
+          sys.exit(1 if bad else 0)
+          PY
+
+      - name: 跑测试
+        run: python -m pytest -q --maxfail=1

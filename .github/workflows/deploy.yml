@@ -1,0 +1,237 @@
+name: Deploy
+
+# 只在 main 上跑：先复用 ci.yml 跑测试，通过后才构建镜像并部署。
+# 不用单独的 "push 触发 CI"，是为了保证「测试没过就不会有镜像、更不会部署」。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:          # 手工重发（比如上次部署时服务器不可达）
+
+permissions:
+  contents: read
+  packages: write             # 推 GHCR 需要，用的是内置 GITHUB_TOKEN，不用额外 PAT
+
+# 部署串行：两次推送不并行 up -d，后到的排队等前一次跑完（不取消，避免半截状态）
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  IMAGE_TAG: sha-${{ github.sha }}
+
+jobs:
+  test:
+    name: 测试
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: 构建并推送镜像
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 启用 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          # github.actor + 内置 GITHUB_TOKEN 即可推送本仓库的包，
+          # 不需要单独配 Docker Hub / 个人 PAT
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 计算镜像标签
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # metadata-action 会把仓库名转小写（GHCR 不接受大写），
+          # 所以 Heyinlin495/ecom-cs-agent 在这里是安全的
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest
+
+      - name: 构建并推送
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          # 服务器是 x86_64。ARM 机器改成 linux/arm64（或在 Buildx 里开 QEMU 做多架构）
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # 跨构建复用层缓存，改一行代码的发布不用重装依赖
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # 关掉 provenance：多一层 attestation manifest，老版本 docker compose
+          # pull 时会报 "unknown manifest"
+          provenance: false
+
+  deploy:
+    name: 部署到服务器
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 在仓库 Settings → Environments 里给 production 加保护规则（必需审阅人），
+    # 这个 job 就会卡在人工批准后才执行
+    environment:
+      name: production
+
+    steps:
+      # 密钥没配好时只 WARN + 跳过，不让首次推送直接变红（镜像照常构建推送）。
+      # `if` 里不能直接读 secrets，所以用 step 输出中转。
+      - name: 检查部署密钥是否就绪
+        id: guard
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          set -eu
+          missing=""
+          [ -n "${SERVER_HOST:-}" ]     || missing="$missing SERVER_HOST"
+          [ -n "${SERVER_USER:-}" ]     || missing="$missing SERVER_USER"
+          [ -n "${SERVER_SSH_KEY:-}" ]  || missing="$missing SERVER_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::warning::缺少 Secret：$missing —— 本次跳过部署（镜像已构建推送）"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 检出代码（取 docker-compose.prod.yml）
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/checkout@v4
+
+      - name: 准备 SSH
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "${SERVER_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            # 没配 SERVER_KNOWN_HOSTS 时退化为 ssh-keyscan：能防住"连错机器"，
+            # 但首次连接那一刻挡不住 MITM。生产环境建议把主机公钥填进 secret。
+            ssh-keyscan -p "$SERVER_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: 上传编排文件
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/ecom-cs-agent' }}
+        run: |
+          set -eu
+          ssh -p "$SERVER_PORT" -i ~/.ssh/deploy_key "$SERVER_USER@$SERVER_HOST" \
+            "mkdir -p '$DEPLOY_PATH'"
+          scp -P "$SERVER_PORT" -i ~/.ssh/deploy_key \
+            docker-compose.prod.yml "$SERVER_USER@$SERVER_HOST:$DEPLOY_PATH/docker-compose.prod.yml"
+
+      - name: 服务器登录 GHCR（可选）
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          GHCR_PAT: ${{ secrets.GHCR_PAT }}
+        run: |
+          set -eu
+          if [ -z "${GHCR_PAT:-}" ]; then
+            # 包设为 public 时不需要任何凭据，走这条分支
+            echo "未配置 GHCR_PAT，按匿名拉取（要求 GHCR 包可见性为 public）"
+            exit 0
+          fi
+          # 密码从 stdin 进，不出现在远程进程的命令行里
+          printf '%s' "$GHCR_PAT" | ssh -p "$SERVER_PORT" -i ~/.ssh/deploy_key "$SERVER_USER@$SERVER_HOST" \
+            "docker login ghcr.io -u '$SERVER_USER' --password-stdin"
+
+      - name: 拉取镜像并滚动重启
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/ecom-cs-agent' }}
+        run: |
+          set -eu
+          ssh -p "$SERVER_PORT" -i ~/.ssh/deploy_key "$SERVER_USER@$SERVER_HOST" \
+            "DEPLOY_PATH='$DEPLOY_PATH' IMAGE_TAG='$IMAGE_TAG' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+
+          if [ ! -f .env ]; then
+            echo "::error::服务器上缺少 $DEPLOY_PATH/.env（模型密钥、APP_PORT 都在里面，不进仓库）"
+            exit 1
+          fi
+
+          # 健康检查要用的宿主端口，从 .env 读；容器内固定 8000
+          APP_PORT="$(grep -E '^APP_PORT=' .env | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+          APP_PORT="${APP_PORT:-8000}"
+
+          echo "部署 $IMAGE_TAG 到 $DEPLOY_PATH（宿主机端口 $APP_PORT）"
+
+          docker compose -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.prod.yml pull app
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+          # 启动即建表（app/main.py 的 lifespan 调 init_db），这里只等健康检查。
+          # 若改用 MySQL：先跑 docker compose -f docker-compose.prod.yml run --rm app alembic upgrade head
+          ok=0
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:${APP_PORT}/health" >/dev/null 2>&1; then ok=1; break; fi
+            sleep 2
+          done
+
+          if [ "$ok" != "1" ]; then
+            echo "::error::健康检查 60s 未通过，下面是最近日志"
+            docker compose -f docker-compose.prod.yml logs --tail=80 app
+            exit 1
+          fi
+
+          docker compose -f docker-compose.prod.yml ps
+          # 只清理一周前的旧镜像，避免磁盘被每次发布堆满；在用镜像不会被删
+          docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
+          echo "部署完成：$IMAGE_TAG"
+          REMOTE
+
+      - name: 写入发布摘要
+        if: always()
+        run: |
+          if [ "${{ steps.guard.outputs.skip }}" = "true" ]; then
+            echo "### 部署已跳过" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "缺少 \`SERVER_HOST\` / \`SERVER_USER\` / \`SERVER_SSH_KEY\` 之一，镜像已构建推送但未部署。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### 部署结果"
+              echo ""
+              echo "| 项 | 值 |"
+              echo "|---|---|"
+              echo "| 镜像 | \`ghcr.io/${{ github.repository }}:${{ env.IMAGE_TAG }}\` |"
+              echo "| 提交 | \`${{ github.sha }}\` |"
+              echo "| 目录 | \`${{ vars.DEPLOY_PATH || '/opt/ecom-cs-agent' }}\` |"
+              echo "| 结果 | ${{ job.status }} |"
+              echo ""
+              echo "回滚：\`IMAGE_TAG=<上一个 sha> docker compose -f docker-compose.prod.yml up -d\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

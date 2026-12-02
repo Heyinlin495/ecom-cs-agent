@@ -1,0 +1,78 @@
+# =============================================================================
+#  跨境电商 Agent 智能客服系统 — 服务器部署编排（生产）
+# -----------------------------------------------------------------------------
+#  这个文件不负责构建：镜像由 GitHub Actions 构建并推到 GHCR，服务器只 pull。
+#  CI 会把本文件 scp 到 DEPLOY_PATH，再用 IMAGE_TAG 指定本次发布的版本。
+#
+#  服务器上只需要两样东西：
+#    1. 本文件（CI 自动上传，也可手工 scp）
+#    2. .env（含模型密钥与端口，**手工维护、不进仓库**）
+#
+#  手动操作：
+#    cd /opt/ecom-cs-agent
+#    IMAGE_TAG=sha-<git sha> docker compose -f docker-compose.prod.yml pull
+#    IMAGE_TAG=sha-<git sha> docker compose -f docker-compose.prod.yml up -d
+#    docker compose -f docker-compose.prod.yml logs -f app
+# =============================================================================
+
+name: ecom-cs-agent
+
+services:
+  app:
+    # CI 用 sha-<commit> 打标签，回滚就是把 IMAGE_TAG 换成上一个 sha 再 up -d
+    image: ghcr.io/heyinlin495/ecom-cs-agent:${IMAGE_TAG:-latest}
+    container_name: ecom-cs-app
+    restart: unless-stopped
+    init: true
+
+    # 只监听回环地址：前面本该有 Caddy / nginx 做 HTTPS 与限流，
+    # 端口不直接暴露到公网（防火墙没配好时也不至于把 8000 裸奔出去）。
+    # 没有反向代理、要直连时，在 .env 里加 BIND_ADDR=0.0.0.0
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${APP_PORT:-8000}:8000"
+
+    # 缺 .env 直接起不来（比悄悄用空密钥跑起来、每个对话都失败要好排查）
+    env_file:
+      - .env
+
+    environment:
+      # 容器内必须 0.0.0.0，否则只在容器自己的 loopback 上监听，反代连不上
+      HOST: 0.0.0.0
+      PORT: "8000"
+
+    volumes:
+      # 命名卷：SQLite / Chroma / 上传的图片都在这里，up -d 换镜像不会丢数据
+      - app_data:/app/data
+
+    # 单 worker：指标、限流计数、ASR 日配额、对话线程池都是进程内状态
+    # （见 Dockerfile 与 README 2.9），不要用 command 覆盖成 --workers N
+
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+    stop_grace_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  app_data:
+    name: ecom-cs-agent-data
