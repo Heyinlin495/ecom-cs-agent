@@ -1,0 +1,28 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.venv/
+data/chroma*/
+data/uploads/
+data/logs/
+data/test*.db
+data/shots/
+*.log
+data/.secret_key
+data/app.db
+data/backup/
+
+data/archive/
+data/eval/
+data/*.db
+
+# 本地工具 / 编辑器状态
+.workbuddy/
+.claude/
+.idea/
+.vscode/
+.DS_Store
+
+# 旧版 Streamlit 残留配置（已下线）
+.streamlit/

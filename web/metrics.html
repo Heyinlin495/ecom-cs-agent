@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>运行监控</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="metrics.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<header class="bar">
+  <img class="logo" id="logo" alt="">
+  <div class="ident">
+    <div class="name">运行监控</div>
+    <div class="meta" id="sub">正在读取 /metrics…</div>
+  </div>
+  <span class="pill" id="health"><i></i>连接中</span>
+  <div class="spacer"></div>
+  <label class="switch" title="每 5 秒抓一次；页面切到后台自动暂停">
+    <input type="checkbox" id="auto" checked>
+    <span class="track"></span><span>自动刷新</span>
+  </label>
+  <button class="btn" id="btnRefresh">刷新</button>
+  <a class="btn ghost" href="agent.html">返回工作台</a>
+</header>
+
+<!-- 令牌条：配了 METRICS_TOKEN 而页面没带时出现，不弹窗打断观察 -->
+<div class="token-bar" id="tokenBar" hidden>
+  <span>指标接口需要令牌：</span>
+  <input id="token" type="password" placeholder="X-Metrics-Token" autocomplete="off" spellcheck="false">
+  <button class="btn primary" id="btnToken">使用</button>
+  <span class="hint" id="tokenHint">未配置 METRICS_TOKEN 时，仅本机可抓取。</span>
+</div>
+
+<main class="wrap">
+  <section class="cards" id="cards" aria-live="polite"></section>
+
+  <section class="panel">
+    <h2>请求趋势 <small id="trendHint">近 5 分钟，每 5 秒一个点</small></h2>
+    <div class="chart"><canvas id="trend" width="1200" height="360"></canvas></div>
+    <div class="legend">
+      <span><b class="sw-qps"></b>QPS</span>
+      <span><b class="sw-fault"></b>故障回答 / 分钟</span>
+      <span class="legend-note" id="trendPeak"></span>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>接口延迟 <small>平均值</small></h2>
+      <div class="rows" id="latency"></div>
+    </section>
+    <section class="panel">
+      <h2>响应状态</h2>
+      <div class="rows" id="status"></div>
+      <p class="muted" id="statusNote"></p>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>回答分布 <small>按 route 分桶，故障单列</small></h2>
+      <div class="rows" id="routes"></div>
+    </section>
+    <section class="panel">
+      <h2>告警</h2>
+      <div class="alerts" id="alerts"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>原始指标 <small>Prometheus 文本</small></h2>
+    <pre class="raw" id="raw"></pre>
+  </section>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<script src="common.js"></script>
+<script src="metrics.js"></script>
+</body>
+</html>

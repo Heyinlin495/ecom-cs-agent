@@ -1,0 +1,641 @@
+/* iOS 26 Liquid Glass · 客户页 */
+:root{
+  --blue:#0A84FF; --blue2:#0066E0; --green:#34C759; --orange:#FF9500; --red:#FF3B30;
+  --purple:#AF52DE; --ink:#141416; --ink2:#3A3A3C; --gray:#8A8A8E; --gray2:#545458;
+  --hair:rgba(60,60,67,.12); --card:rgba(255,255,255,.9);
+  --spring:cubic-bezier(.34,1.28,.64,1); --ease:cubic-bezier(.4,0,.2,1);
+  --shadow:0 1px 2px rgba(16,26,60,.05), 0 12px 32px rgba(16,26,60,.10);
+  /* 手机端常驻抽屉切换条的总高：6+36+6 的 padding/按钮 + 1px 上边框 + 安全区。
+     主栏和抽屉都按它让位，少算 1px 输入框就会压在条子边线上 */
+  --dsw-h:calc(49px + env(safe-area-inset-bottom, 0px));
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0; color:var(--ink); overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:#F2F4F8;
+}
+.bg{position:fixed; inset:0; z-index:-1;
+  background:
+    radial-gradient(58% 48% at 10% 0%, rgba(10,132,255,.16), transparent 62%),
+    radial-gradient(50% 45% at 92% 4%, rgba(175,82,222,.14), transparent 62%),
+    radial-gradient(55% 50% at 80% 100%, rgba(48,176,199,.12), transparent 64%),
+    #F2F4F8;
+}
+button{font:inherit; color:inherit; cursor:pointer}
+img{display:block}
+
+/* ---------- 外壳 ---------- */
+.shell{
+  display:grid; grid-template-columns:270px minmax(0,1fr) 340px;
+  width:min(1360px, calc(100% - 32px)); height:calc(100dvh - 32px);
+  margin:16px auto; border-radius:22px; overflow:hidden;
+  background:rgba(255,255,255,.55);
+  border:1px solid rgba(255,255,255,.8);
+  box-shadow:0 24px 64px rgba(16,26,60,.16), 0 2px 8px rgba(16,26,60,.05);
+  backdrop-filter:blur(30px) saturate(180%);
+  -webkit-backdrop-filter:blur(30px) saturate(180%);
+}
+.side,.orders{min-height:0; overflow-y:auto; overflow-x:hidden}
+/* 左右两栏内边距保持一致，三栏的第一行内容才能对齐同一基线 */
+.side{background:rgba(246,247,250,.55); border-right:1px solid var(--hair); padding:16px 14px}
+.orders{background:rgba(255,255,255,.42); border-left:1px solid var(--hair); padding:16px 14px}
+.main{min-height:0; display:flex; flex-direction:column; background:rgba(255,255,255,.35)}
+.sep{height:1px; background:var(--hair); margin:12px 0}
+.side-title{font-size:22px; font-weight:700; letter-spacing:-.03em; margin:0 0 10px 2px}
+.side-label{font-size:12px; color:var(--gray); margin:2px 2px 6px; letter-spacing:.02em}
+/* 「历史会话」这一行右端挂「清空」：按钮要贴在同一基线，不能把 label 撑高 */
+.side-label.ses-head{display:flex; align-items:center; justify-content:space-between; gap:6px}
+/* 两个清空按钮并排：字号已经压到 11.5px，间距再大就把「历史会话」挤出侧栏 */
+.ses-acts{display:flex; align-items:center; gap:9px; flex:0 0 auto}
+.ses-clear{border:0; background:none; padding:0 1px; cursor:pointer; font-family:inherit;
+  /* 用 --gray2 而不是 --gray：和标题同色时，触屏没有 hover，点不出来它是按钮 */
+  font-size:11.5px; color:var(--gray2); line-height:1.2; letter-spacing:0;
+  /* 放进 flex 容器（弹层底部）时会被压成「清空全 / 部」，必须禁换行且不参与收缩 */
+  white-space:nowrap; flex:0 0 auto}
+.ses-clear:hover{color:var(--red)}
+.ses-clear:active{opacity:.6}
+::-webkit-scrollbar{width:6px; height:6px}
+::-webkit-scrollbar-thumb{background:rgba(60,60,67,.18); border-radius:99px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- 左栏 ---------- */
+.acct-name{font-size:12px; color:var(--gray); margin:2px 2px 8px}
+.btn{width:100%; border:none; border-radius:12px; padding:9px 12px; margin-bottom:8px;
+  background:rgba(255,255,255,.85); border:1px solid rgba(255,255,255,.9); color:var(--ink);
+  font-size:13.5px; box-shadow:0 1px 2px rgba(16,26,60,.06); transition:transform .16s var(--spring), box-shadow .2s}
+.btn:hover{transform:translateY(-1px); box-shadow:0 8px 20px rgba(16,26,60,.10)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(180deg,#0A84FF,#0066E0); color:#fff; border:none;
+  box-shadow:0 6px 16px rgba(10,132,255,.3)}
+.btn.ghost{background:transparent; border:none; box-shadow:none; color:var(--blue)}
+.field{width:100%; padding:9px 12px; margin-bottom:8px; border-radius:12px; font-size:13.5px;
+  border:1px solid var(--hair); background:rgba(255,255,255,.85); color:var(--ink); outline:none}
+.field:focus{border-color:rgba(10,132,255,.55); box-shadow:0 0 0 3px rgba(10,132,255,.16)}
+.cc{display:flex; align-items:center; gap:10px; padding:10px; border-radius:14px; margin-bottom:2px;
+  transition:background .2s, transform .2s var(--spring); cursor:default}
+.cc:hover{background:rgba(120,120,128,.08); transform:translateY(-1px)}
+.cc.active{background:rgba(10,132,255,.12)}
+.cc img{width:40px; height:40px; border-radius:50%; box-shadow:0 4px 12px rgba(16,26,60,.12)}
+.cc-body{min-width:0; flex:1}
+.cc-name{font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.cc-name .tag{flex:none}
+.cc-sub{font-size:12px; color:var(--gray); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tag{font-size:10px; color:var(--blue); background:rgba(10,132,255,.10); border-radius:6px; padding:1px 6px}
+.alert{font-size:10px; color:#fff; background:linear-gradient(180deg,#0A84FF,#0066E0);
+  border-radius:99px; padding:1px 6px}
+.tk{display:flex; align-items:center; justify-content:space-between; gap:8px;
+  background:rgba(255,255,255,.8); border:1px solid rgba(255,255,255,.9); border-radius:12px;
+  padding:9px 10px; margin-bottom:8px; font-size:12px; box-shadow:0 1px 2px rgba(16,26,60,.05)}
+.tk .no{font-weight:600}
+.tk .sub{color:var(--gray); margin-top:2px; font-size:11.5px}
+/* 会话行的删除入口：常驻但压得很淡（移动端没有 hover，纯靠 hover 会等于没有入口）。
+   .tk 的内容区是 flex:1 撑开的，这里用 margin-left:auto 贴右，不挤占标题宽度 */
+.tk-del{flex:none; margin-left:auto; width:22px; height:22px; padding:0; border:0; border-radius:50%;
+  background:transparent; color:var(--gray2); font-size:15px; line-height:1; cursor:pointer;
+  opacity:.5; transition:background .18s var(--ease), color .18s var(--ease), opacity .18s var(--ease)}
+.tk-del:hover{background:rgba(255,59,48,.12); color:#D70015; opacity:1}
+@media (hover:none){ .tk-del{opacity:.75} }
+.pill{font-size:10.5px; padding:2px 8px; border-radius:99px; white-space:nowrap}
+.pill.orange{background:rgba(255,149,0,.16); color:#A85B00}
+.pill.blue{background:rgba(10,132,255,.12); color:#0060C7}
+.pill.purple{background:rgba(175,82,222,.14); color:#8636B8}
+.pill.green{background:rgba(52,199,89,.14); color:#1B7F3B}
+.pill.gray{background:rgba(138,138,142,.14); color:var(--gray2)}
+/* 左栏「查看全部 N 条」：图省事的话这里放一个 .btn 会跟上面几张卡片都不像，
+   做成和工单行同宽同圆角的虚线块，视觉上属于这组列表而不是另一个按钮区 */
+.tk-more{width:100%; padding:8px 10px; border-radius:12px; font-size:12px; color:var(--blue);
+  background:transparent; border:1px dashed rgba(10,132,255,.35); cursor:pointer;
+  transition:background .18s var(--ease), border-color .18s var(--ease)}
+.tk-more:hover{background:rgba(10,132,255,.07); border-color:rgba(10,132,255,.55)}
+/* 弹层里的全部工单：行间距比左栏略松，长列表更好读 */
+.tk-all .tk{margin-bottom:8px}
+.tk-all .tk:last-child{margin-bottom:0}
+.modal-card.narrow{width:min(440px,100%)}
+
+/* ---------- 顶栏 ---------- */
+.topbar{display:flex; align-items:center; gap:10px; padding:12px 20px;
+  background:rgba(255,255,255,.62); border-bottom:1px solid var(--hair);
+  backdrop-filter:blur(26px) saturate(180%); -webkit-backdrop-filter:blur(26px) saturate(180%)}
+.topbar .logo{width:36px; height:36px; border-radius:10px; box-shadow:0 4px 12px rgba(255,90,60,.25)}
+.ident{min-width:0}
+.ident .name{font-size:16.5px; font-weight:650; letter-spacing:-.02em; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis}
+/* 窄屏被压缩时不允许折行：宁可整段省略，也不要「官方自 / 营」这种两行残句 */
+.ident .meta{font-size:11.5px; color:var(--gray); margin-top:2px; display:flex; align-items:center; gap:6px;
+  white-space:nowrap; overflow:hidden}
+.ident .stars{color:var(--orange); letter-spacing:1px; font-size:10px; flex:none}
+.spacer{flex:1}
+.icon{width:32px; height:32px; border-radius:50%; border:none; background:rgba(120,120,128,.10);
+  font-size:16px; line-height:1; display:grid; place-items:center;
+  transition:transform .16s var(--spring), background .2s}
+.icon:hover{background:rgba(120,120,128,.18)}
+.icon:active{transform:scale(.92)}
+.online-pill{display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--gray2);
+  padding:4px 10px; border-radius:99px; background:rgba(52,199,89,.10);
+  white-space:nowrap; flex:none}
+.online-pill i{width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 3px rgba(52,199,89,.18)}
+/* 两个页面的单栏断点不同（客户页 1000 / 工作台 1080），所以抽屉开关按钮分开命名，
+   否则在 1000~1080 这段工作台还是三栏，却会把移动端的 ☰ / ⓘ 也显示出来 */
+.only-mobile{display:none}
+.only-narrow{display:none}
+.drawer-x{display:none}
+
+/* 手机端常驻的抽屉切换条：抽屉关着也贴在屏幕底边，点一下就展开，
+   再点（此时按钮变「收起」）就收回。x 在抽屉右上角，单手够不着，
+   所以这条既是打开入口也是收起入口。
+   基础样式放这里两页共用，显示与否交给各自断点（客户页 1000 / 工作台 1060）。 */
+.drawer-switch{display:none; position:fixed; left:0; right:0; bottom:0; z-index:60; gap:8px;
+  padding:6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  background:rgba(250,251,253,.94); border-top:1px solid var(--hair);
+  backdrop-filter:blur(16px) saturate(180%); -webkit-backdrop-filter:blur(16px) saturate(180%)}
+.drawer-switch button{flex:1; display:flex; align-items:center; justify-content:center; gap:5px;
+  height:36px; border:none; border-radius:11px; background:rgba(120,120,128,.12); color:var(--ink2);
+  font-size:13px; transition:background .2s, color .2s, box-shadow .2s}
+.drawer-switch button:active{transform:scale(.98)}
+.drawer-switch .dsw-ico{font-size:14px; line-height:1; opacity:.8}
+.drawer-switch button.on{background:linear-gradient(180deg,#0A84FF,#0066E0); color:#fff;
+  box-shadow:0 6px 16px rgba(10,132,255,.28)}
+.drawer-switch button.on .dsw-ico{opacity:1}
+
+/* ---------- 对话 ---------- */
+.chat{flex:1; min-height:0; overflow-y:auto; padding:16px 26px 10px; scroll-behavior:smooth}
+.time-sep{text-align:center; font-size:11px; color:var(--gray); margin:8px 0 14px}
+.msg{display:flex; flex-direction:column; align-items:flex-start; margin:0 0 16px;
+  animation:in .45s var(--spring) both}
+.msg.user{align-items:flex-end}
+/* 重绘不重播入场动画：整表重绘时老消息会从 opacity:0 再淡入一遍，
+   观感就是每回答完一次「整个画面闪一下」。见 app.js 里 chatSeen / finalizeBubble */
+.msg.no-anim{animation:none}
+@keyframes in{from{opacity:0; transform:translateY(10px) scale(.98)} to{opacity:1; transform:none}}
+.sender{display:flex; align-items:center; gap:6px; margin:0 0 5px 2px}
+.sender img{width:22px; height:22px; border-radius:50%; box-shadow:0 3px 8px rgba(16,26,60,.12)}
+.sender .name{font-size:11.5px; color:var(--gray)}
+.sender .tag{font-size:10px}
+.bubble{position:relative; max-width:72%; padding:10px 14px; font-size:14.5px; line-height:1.6;
+  letter-spacing:-.01em; color:var(--ink); background:var(--card); border:1px solid rgba(255,255,255,.9);
+  border-radius:20px 20px 20px 6px; box-shadow:var(--shadow); white-space:pre-wrap; word-break:break-word}
+.msg.user .bubble{max-width:62%; color:#fff; border:none;
+  background:linear-gradient(180deg,#0A84FF,#0066E0); border-radius:20px 20px 6px 20px;
+  box-shadow:0 8px 22px rgba(10,132,255,.28)}
+.msg.agent .bubble{background:rgba(240,252,244,.92); border:1px solid rgba(52,199,89,.28)}
+.bubble b{font-weight:600}
+.bubble code{background:rgba(120,120,128,.14); border-radius:6px; padding:1px 6px; font-size:13px}
+.bubble .cursor{display:inline-block; width:2px; height:1em; background:var(--blue);
+  vertical-align:-2px; animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.msg-time{font-size:10.5px; color:#A0A6AE; margin:4px 6px 0}
+.msg.user .msg-time{text-align:right}
+/* ---------- 引用来源 ----------
+   正文里模型按 [1][2] 标注，点开标签能看到每个编号对应哪篇资料。
+   收起时只有一行，避免长会话里每条回答都多出七八行来源把屏幕占满。 */
+.cites{max-width:72%; margin:7px 0 0 2px; font-size:11.5px; color:var(--gray2)}
+.cites>summary{display:inline-flex; align-items:center; gap:6px; padding:4px 10px 4px 6px;
+  border-radius:10px; background:rgba(10,132,255,.08); border:1px solid rgba(10,132,255,.16);
+  color:var(--blue); cursor:pointer; list-style:none; user-select:none;
+  transition:background .18s var(--ease)}
+.cites>summary::-webkit-details-marker{display:none}
+.cites>summary:hover{background:rgba(10,132,255,.14)}
+.cites>summary:focus-visible{outline:2px solid rgba(10,132,255,.5); outline-offset:2px}
+.cites[open]>summary{background:rgba(10,132,255,.12)}
+/* 三个点：用 box-shadow 复制，不额外塞 DOM */
+.cites .dots{width:4px; height:4px; border-radius:50%; background:currentColor; opacity:.7;
+  box-shadow:7px 0 0 currentColor, -7px 0 0 currentColor; margin:0 7px 0 3px}
+.cites .chev{width:0; height:0; border-left:4px solid transparent; border-right:4px solid transparent;
+  border-top:5px solid currentColor; opacity:.65; transition:transform .2s var(--ease)}
+.cites[open] .chev{transform:rotate(180deg)}
+.cites ol{margin:6px 0 0; padding:7px 11px; list-style:none; border-radius:12px;
+  background:rgba(255,255,255,.78); border:1px solid var(--hair);
+  box-shadow:0 1px 2px rgba(16,26,60,.05)}
+.cites li{display:flex; align-items:center; gap:7px; padding:4px 0; line-height:1.45}
+.cites li+li{border-top:1px solid rgba(60,60,67,.08)}
+.cites .cn{flex:none; min-width:16px; height:16px; padding:0 4px; border-radius:5px;
+  background:rgba(10,132,255,.12); color:var(--blue); font-size:10px; font-weight:600;
+  display:inline-flex; align-items:center; justify-content:center}
+.cites .ct{flex:1 1 auto; min-width:0; color:var(--ink2); word-break:break-word}
+.cites .ck{flex:none; font-size:10px; color:var(--gray); background:rgba(120,120,128,.10);
+  border-radius:5px; padding:1px 5px}
+/* 失败时的追踪号：一行小字贴在气泡下面，等宽字体才不会被误读成乱码；
+   只在出错的那条回答上出现，正常回答不长这样 */
+.trace-no{display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:7px 0 0 2px;
+  font-size:11px; color:var(--gray)}
+.trace-no code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px;
+  letter-spacing:.02em; color:var(--gray2); background:rgba(120,120,128,.12);
+  border-radius:6px; padding:1px 6px}
+.trace-no .t-cp{border:none; background:none; padding:0 2px; font-size:11px; color:var(--blue)}
+.trace-no .t-cp:hover{text-decoration:underline}
+/* 回答评价：只挂在 AI 回答下面，点过之后保持选中态。
+   原先 #7A8089 配 .10 透明底，对比度约 3.5:1 且只有 27×22，看着不像可点 */
+.fb{display:flex; gap:6px; margin:6px 4px 0}
+.fb button{width:32px; height:26px; display:grid; place-items:center; font-size:13px;
+  border:none; border-radius:8px; background:rgba(120,120,128,.16); color:var(--gray2); cursor:pointer;
+  transition:background .18s ease, transform .18s ease}
+.fb button:hover{background:rgba(120,120,128,.26); transform:translateY(-1px)}
+.fb button.on{background:rgba(10,132,255,.20); color:var(--blue2)}
+.fb button:disabled{cursor:default; opacity:.55}
+.typing{display:inline-flex; gap:5px; padding:2px 0; vertical-align:middle}
+.typing i{width:6px; height:6px; border-radius:50%; background:#B7B7BC; animation:tb 1.2s var(--ease) infinite}
+.typing i:nth-child(2){animation-delay:.16s}
+.typing i:nth-child(3){animation-delay:.32s}
+/* 等待期进度文字（正在查订单…）：跟在三个点后面，字号比正文小一号，不要抢正文的视觉重量 */
+.wait-text{margin-left:8px; font-size:12.5px; color:var(--gray); vertical-align:middle}
+@keyframes tb{0%,60%,100%{transform:translateY(0); opacity:.45} 30%{transform:translateY(-4px); opacity:1}}
+.ticket-card{max-width:72%; margin-top:10px; border-radius:16px; padding:12px 14px; font-size:12.5px;
+  background:rgba(255,250,244,.92); border:1px solid rgba(255,149,0,.25); box-shadow:var(--shadow)}
+.ticket-card .no{font-weight:650; font-size:13px; margin-right:8px}
+.ticket-card .desc{color:var(--gray2); margin-top:6px; line-height:1.6}
+.chips{display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 14px}
+.chip{padding:8px 14px; border-radius:99px; font-size:12.5px; color:var(--ink2);
+  background:rgba(255,255,255,.85); border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 1px 2px rgba(16,26,60,.05), 0 8px 20px rgba(16,26,60,.06);
+  transition:transform .18s var(--spring), box-shadow .2s}
+.chip:hover{transform:translateY(-1px); color:var(--blue); border-color:rgba(10,132,255,.35);
+  box-shadow:0 10px 24px rgba(10,132,255,.16)}
+.chip:active{transform:scale(.97)}
+
+/* ---------- 输入区 ---------- */
+.composer{padding:6px 20px 16px; background:transparent}
+.quote{display:flex; align-items:center; gap:8px; margin:0 2px 8px; padding:7px 10px;
+  background:rgba(10,132,255,.10); border-left:3px solid var(--blue); border-radius:8px;
+  font-size:12px; color:var(--ink2); overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.quote .q-mark{color:var(--blue); flex:none}
+.quote span{overflow:hidden; text-overflow:ellipsis}
+.q-x{margin-left:auto; border:none; background:transparent; font-size:16px; color:var(--gray); padding:0 4px}
+.inputwrap{display:flex; align-items:flex-end; gap:8px; padding:4px 6px 4px 36px; position:relative;
+  background:rgba(255,255,255,.86); border:1px solid rgba(255,255,255,.95); border-radius:22px;
+  box-shadow:0 1px 2px rgba(16,26,60,.06), 0 10px 26px rgba(16,26,60,.08);
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+  transition:box-shadow .2s var(--ease), transform .2s var(--ease)}
+.inputwrap:focus-within{box-shadow:0 0 0 3px rgba(10,132,255,.16), 0 12px 28px rgba(16,26,60,.10);
+  transform:translateY(-1px)}
+/* 输入框内的「更多功能」：与发送按钮同高，展开时变色（面板状态要能被看见） */
+.fn-btn{width:32px; height:32px; flex:none; margin-bottom:4px; border-radius:50%; border:none;
+  background:transparent; color:var(--gray); display:grid; place-items:center;
+  transition:color .18s, background .18s, transform .2s var(--spring)}
+.fn-btn:hover{color:var(--blue); background:rgba(10,132,255,.10)}
+.fn-btn[aria-expanded="true"]{color:var(--blue); background:rgba(10,132,255,.14)}
+.fn-btn svg{transition:transform .24s var(--spring)}
+.fn-btn[aria-expanded="true"] svg{transform:scale(1.06)}
+#input{flex:1; border:none; outline:none; background:transparent; resize:none; max-height:120px;
+  font-size:14.5px; line-height:1.5; padding:8px 0; color:var(--ink); font-family:inherit}
+.send{width:36px; height:36px; border-radius:50%; border:none; color:#fff; font-size:16px;
+  background:linear-gradient(180deg,#0A84FF,#0066E0); box-shadow:0 6px 18px rgba(10,132,255,.32);
+  transition:transform .16s var(--spring); margin-bottom:2px; flex:none}
+.send:active{transform:scale(.94)}
+.send:disabled{opacity:.5; box-shadow:none}
+
+/* ---------- 语音输入（输入框下方就地展开） ----------
+   点输入框里的麦克风 → 在输入框**下面**摊开这块面板，不遮屏、不影响继续看消息。
+   左右白圆夹住中间的大麦克风；录完不自动发送，只把文字塞回输入框（口误留给用户改）。
+   注意别写成 position:fixed 全屏层：用户明确要的是"面板在输入框下面"。 */
+.inputwrap.has-mic{padding-left:6px}
+.mic-btn.rec{color:#fff; background:linear-gradient(180deg,#FF6B4A,#FF3B30)}
+.voice-panel{display:flex; flex-direction:column; align-items:center;
+  margin:8px 2px 0; padding:16px 18px 14px; border-radius:16px;
+  background:rgba(255,255,255,.86); border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 1px 2px rgba(16,26,60,.05), 0 10px 26px rgba(16,26,60,.08);
+  backdrop-filter:blur(16px) saturate(150%); -webkit-backdrop-filter:blur(16px) saturate(150%);
+  /* 小屏横过来 / 键盘没收干净时别把输入区顶出屏幕 */
+  max-height:46dvh; overflow-y:auto; animation:voiceIn .18s var(--ease) both}
+.voice-row{display:flex; align-items:center; justify-content:center;
+  gap:clamp(22px, 10vw, 56px); width:100%}
+.voice-side{width:clamp(50px, 14vw, 64px); height:clamp(50px, 14vw, 64px); flex:none;
+  border-radius:50%; border:1px solid rgba(255,255,255,.95); background:rgba(255,255,255,.92);
+  color:var(--gray2); font-size:14px; box-shadow:0 1px 2px rgba(16,26,60,.05), 0 8px 20px rgba(16,26,60,.07);
+  transition:transform .16s var(--spring), color .18s, opacity .18s}
+.voice-side:active{transform:scale(.94)}
+.voice-side:disabled{opacity:.45}
+.voice-mic{position:relative; flex:none; width:clamp(66px, 19vw, 84px); height:clamp(66px, 19vw, 84px);
+  padding:0; border-radius:50%; display:grid; place-items:center; color:var(--orange);
+  background:rgba(255,255,255,.96); border:1px solid rgba(255,255,255,.98);
+  box-shadow:0 10px 30px rgba(255,120,60,.20), 0 2px 8px rgba(16,26,60,.08);
+  /* 长按不能让浏览器接管：否则移动端会触发滚动 / 文字选择，pointerup 也可能丢 */
+  touch-action:none; -webkit-tap-highlight-color:transparent; user-select:none;
+  transition:color .2s, background .2s, box-shadow .2s}
+.voice-mic:disabled{cursor:default; opacity:.7}
+.voice-mic svg{width:40%; height:40%}
+/* 正在听：变红 + 呼吸 + 一圈扩散波。动画只走 class，别在 JS 里逐帧改样式 */
+.voice-mic.rec{color:#fff; background:linear-gradient(180deg,#FF6B4A,#FF3B30);
+  box-shadow:0 10px 30px rgba(255,59,48,.32); animation:micPulse 1.6s var(--ease) infinite}
+.voice-mic.rec::after{content:''; position:absolute; inset:-7px; border-radius:50%;
+  border:2px solid rgba(255,70,50,.35); animation:micRipple 1.6s var(--ease) infinite}
+/* 转写中：保持静态，别让用户以为还在录 */
+.voice-mic.wait{color:var(--gray); background:rgba(255,255,255,.72)}
+.voice-tip{margin-top:12px; font-size:14px; font-weight:650; color:var(--ink2); letter-spacing:-.01em}
+.voice-time{margin-top:2px; min-height:14px; font-size:11px; color:var(--gray);
+  font-variant-numeric:tabular-nums}
+/* 小屏（iPhone SE / 安卓 360×640 / 横屏）把面板再压一档：
+   320×568 上面板原本占 145px，消息区只剩 245px；收紧后约 120px，
+   保住一屏能看见三四条消息。 */
+@media (max-width:380px), (max-height:680px){
+  .voice-panel{padding:10px 12px 9px; margin-top:6px}
+  .voice-row{gap:22px}
+  .voice-side{width:46px; height:46px; font-size:13px}
+  .voice-mic{width:58px; height:58px}
+  .voice-mic.rec::after{inset:-6px}
+  .voice-tip{margin-top:7px; font-size:13px}
+  .voice-time{min-height:12px; font-size:10px}
+}
+/* 横屏（高度 ≤430）再压一档：844×390 上面板 117px 会把消息区挤到 96px，
+   收紧到 ~93px 才能留出一屏两三行气泡 */
+@media (max-height:430px){
+  .voice-panel{padding:8px 12px 7px; margin-top:4px}
+  .voice-row{gap:18px}
+  .voice-side{width:38px; height:38px; font-size:12px}
+  .voice-mic{width:46px; height:46px}
+  .voice-mic.rec::after{inset:-5px}
+  .voice-tip{margin-top:5px; font-size:12px}
+  .voice-time{min-height:10px; font-size:10px}
+}
+@keyframes voiceIn{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+@keyframes micPulse{0%,100%{transform:scale(1)} 50%{transform:scale(1.045)}}
+@keyframes micRipple{0%{transform:scale(.96); opacity:.55} 100%{transform:scale(1.24); opacity:0}}
+
+/* ---------- 待发送的图片 ---------- */
+.attach{display:flex; align-items:center; gap:10px; margin:0 2px 8px; padding:8px 10px;
+  border-radius:14px; background:rgba(255,255,255,.72); border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 1px 2px rgba(16,26,60,.05), 0 8px 20px rgba(16,26,60,.06)}
+.attach-thumb{position:relative; flex:none; width:54px; height:54px; border-radius:10px;
+  overflow:hidden; background:rgba(120,120,128,.12)}
+.attach-thumb img{width:100%; height:100%; object-fit:cover}
+.attach-x{position:absolute; top:2px; right:2px; width:18px; height:18px; border-radius:50%;
+  border:none; background:rgba(28,28,30,.72); color:#fff; font-size:12px; line-height:1;
+  display:grid; place-items:center; padding:0}
+.attach-tip{font-size:11.5px; color:var(--gray); line-height:1.5}
+.attach-busy{font-size:11.5px; color:var(--blue)}
+
+/* ---------- 功能面板 ---------- */
+.fn-panel{margin-top:10px; padding:12px 12px 14px; border-radius:18px;
+  background:rgba(255,255,255,.9); border:1px solid rgba(255,255,255,.96);
+  box-shadow:0 1px 2px rgba(16,26,60,.05), 0 14px 34px rgba(16,26,60,.10);
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+  transform-origin:bottom right; animation:fnIn .22s var(--spring) both}
+@keyframes fnIn{from{opacity:0; transform:translateY(8px) scale(.985)} to{opacity:1; transform:none}}
+.fn-head{display:flex; align-items:center; justify-content:space-between;
+  padding:0 2px 10px; font-size:12px; color:var(--gray)}
+.fn-close{width:24px; height:24px; border-radius:50%; border:none; background:rgba(118,118,128,.12);
+  color:var(--gray2); font-size:15px; line-height:1; display:grid; place-items:center; padding:0}
+.fn-close:hover{background:rgba(118,118,128,.2)}
+.fn-grid{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px}
+.fn-item{display:flex; flex-direction:column; align-items:center; gap:8px; padding:14px 4px 11px;
+  border-radius:14px; border:1px solid rgba(16,26,60,.05); background:#fff; color:var(--ink2);
+  font-size:11.5px; box-shadow:0 1px 2px rgba(16,26,60,.05);
+  transition:transform .16s var(--spring), box-shadow .2s, color .18s}
+.fn-item svg{width:26px; height:26px; color:var(--ink)}
+.fn-item:hover{transform:translateY(-2px); color:var(--blue); box-shadow:0 10px 24px rgba(10,132,255,.16)}
+.fn-item:hover svg{color:var(--blue)}
+.fn-item:active{transform:scale(.97)}
+.fn-item[disabled]{opacity:.45; pointer-events:none}
+
+/* 选文件按钮：必须留在可聚焦/可点击的文档流里（display:none 的 input 在部分浏览器
+   会拒绝 click() 弹框），但视觉上不能占位 */
+.visually-hidden{position:absolute; width:1px; height:1px; margin:-1px; padding:0;
+  overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); border:0; white-space:nowrap}
+
+/* 气泡里的图片：不设固定高度，长图由 max-height 收住；点击看原图 */
+.bubble-img{display:block; max-width:min(240px, 100%); max-height:300px; width:auto; height:auto;
+  border-radius:12px; object-fit:cover}
+.bubble-img + .bubble-text{margin-top:7px}
+.msg.user .bubble:has(.bubble-img){padding:6px}
+.msg.user .bubble.has-img{padding:6px}
+.msg.user .bubble:has(.bubble-img) .bubble-text{padding:2px 6px 4px}
+.msg.user .bubble.has-img .bubble-text{padding:2px 6px 4px}
+
+/* ---------- 服务评价 ---------- */
+.rate-q{font-size:14px; font-weight:650; margin-bottom:14px}
+.rate-stars{display:flex; gap:6px; margin-bottom:8px}
+.rate-stars button{border:none; background:transparent; font-size:30px; line-height:1;
+  color:rgba(120,120,128,.28); padding:2px; transition:transform .16s var(--spring), color .16s}
+.rate-stars button:hover{transform:scale(1.12)}
+.rate-stars button.on{color:#FFB300}
+.rate-word{font-size:12.5px; color:var(--gray); min-height:18px; margin-bottom:12px}
+.rate-tags{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px}
+.rate-tags button{border:1px solid var(--hair); background:#fff; border-radius:99px;
+  padding:5px 11px; font-size:12px; color:var(--gray2); transition:all .18s}
+.rate-tags button.on{color:var(--blue); border-color:rgba(10,132,255,.4); background:rgba(10,132,255,.08)}
+.rate-text{width:100%; resize:none; border:1px solid var(--hair); border-radius:12px;
+  padding:10px 12px; font-size:13px; font-family:inherit; line-height:1.6; color:var(--ink);
+  background:#fff; outline:none}
+.rate-text:focus{border-color:rgba(10,132,255,.45); box-shadow:0 0 0 3px rgba(10,132,255,.10)}
+
+.goods-list{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.goods-item{display:flex; gap:10px; align-items:center; text-align:left; padding:10px;
+  border-radius:14px; border:1px solid var(--hair); background:#fff;
+  transition:transform .16s var(--spring), box-shadow .2s, border-color .18s}
+.goods-item:hover{transform:translateY(-2px); border-color:rgba(10,132,255,.3);
+  box-shadow:0 10px 24px rgba(16,26,60,.10)}
+.goods-item img,.goods-item .ph{width:48px; height:48px; border-radius:10px; object-fit:cover; flex:none;
+  background:rgba(120,120,128,.12); display:grid; place-items:center; font-size:15px; color:var(--gray2)}
+.goods-item .nm{font-size:12.5px; line-height:1.4; color:var(--ink); margin-bottom:3px}
+.goods-item .pr{font-size:12px; color:var(--blue); font-weight:650}
+
+/* 「订单」入口点了要有反馈：右栏本来就是常驻的，光切 tab 看不出动作 */
+.orders.flash{animation:orderFlash .9s var(--ease)}
+@keyframes orderFlash{
+  0%{box-shadow:inset 0 0 0 2px rgba(10,132,255,.55)}
+  100%{box-shadow:inset 0 0 0 2px rgba(10,132,255,0)}
+}
+
+.quick{display:flex; gap:8px; margin-top:10px; overflow-x:auto; scrollbar-width:none}
+.quick::-webkit-scrollbar{display:none}
+.quick .chip{white-space:nowrap; padding:6px 12px; font-size:12px}
+
+/* ---------- 右栏 ---------- */
+.seg{display:flex; background:rgba(118,118,128,.12); border-radius:11px; padding:3px; margin-bottom:12px}
+.seg button{flex:1; border:none; background:transparent; padding:5px 0 6px; font-size:12.5px;
+  color:var(--ink2); border-radius:8px; transition:background .2s, box-shadow .25s, color .2s}
+.seg button.on{background:#fff; color:var(--ink); font-weight:600;
+  box-shadow:0 1px 3px rgba(16,26,60,.16), 0 3px 8px rgba(16,26,60,.06)}
+.card{background:rgba(255,255,255,.9); border:1px solid rgba(255,255,255,.95); border-radius:16px;
+  padding:12px 14px; margin-bottom:10px; box-shadow:var(--shadow);
+  animation:in .45s var(--spring) both; transition:transform .2s var(--spring), box-shadow .2s}
+.card:hover{transform:translateY(-2px); box-shadow:0 16px 36px rgba(16,26,60,.12)}
+.order-top{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.order-top .no{font-size:12px; font-weight:600; color:var(--gray2)}
+.stat{font-size:11px; color:var(--blue); background:rgba(10,132,255,.10); padding:1px 8px; border-radius:99px}
+.prod{display:flex; gap:10px; margin-top:10px; align-items:center}
+.prod img{width:56px; height:56px; border-radius:12px; object-fit:cover; background:#F6F7F9;
+  box-shadow:0 2px 8px rgba(16,26,60,.08); flex:none}
+.prod .ph{width:56px; height:56px; border-radius:12px; background:#F1F2F5; display:grid; place-items:center;
+  color:#B9BEC6; font-size:20px; flex:none}
+.pinfo{min-width:0; flex:1}
+.pinfo .nm{font-size:13px; line-height:1.5; overflow:hidden; display:-webkit-box;
+  -webkit-line-clamp:2; -webkit-box-orient:vertical}
+.pinfo .sub{font-size:11.5px; color:var(--gray); margin-top:3px}
+.pinfo .pr{font-size:15px; font-weight:650; margin-top:4px}
+.order-bot{display:flex; align-items:center; justify-content:space-between; margin-top:8px;
+  font-size:11.5px; color:var(--gray)}
+.row-btns{display:flex; gap:8px; margin-top:8px}
+.row-btns button{flex:1; border:none; border-radius:10px; padding:6px 8px; font-size:12px;
+  background:rgba(255,255,255,.9); border:1px solid rgba(16,26,60,.10); color:var(--ink2);
+  box-shadow:0 1px 2px rgba(16,26,60,.05); transition:transform .16s var(--spring), color .2s, border-color .2s}
+.row-btns button:hover{color:var(--blue); border-color:rgba(10,132,255,.4); transform:translateY(-1px)}
+.row-btns button:active{transform:scale(.97)}
+.row-btns button.main{background:linear-gradient(180deg,#0A84FF,#0066E0); color:#fff; border:none;
+  box-shadow:0 6px 16px rgba(10,132,255,.28)}
+.total{display:flex; justify-content:flex-end; align-items:baseline; gap:6px; font-size:12.5px;
+  color:var(--gray2); padding:6px 2px 10px}
+.total b{font-size:17px; color:var(--ink)}
+.empty{text-align:center; color:var(--gray); font-size:13px; line-height:1.7;
+  padding:26px 12px; border:1px dashed var(--hair); border-radius:14px; background:rgba(255,255,255,.5)}
+
+/* ---------- 右键菜单 ---------- */
+.menu{position:fixed; z-index:60; display:flex; padding:3px; border-radius:12px;
+  background:rgba(255,255,255,.98); border:1px solid rgba(16,26,60,.08);
+  box-shadow:0 12px 32px rgba(16,26,60,.18); backdrop-filter:blur(18px);
+  animation:menuIn .16s var(--spring) both}
+@keyframes menuIn{from{opacity:0; transform:translateY(4px) scale(.96)} to{opacity:1; transform:none}}
+.menu button{border:none; background:transparent; padding:5px 12px; font-size:12px; color:var(--ink2);
+  border-radius:8px; white-space:nowrap}
+.menu button + button{border-left:1px solid rgba(16,26,60,.08); border-radius:0}
+.menu button:hover{color:var(--blue); background:rgba(10,132,255,.08)}
+/* 底部留出输入区高度：固定写 34px 会正好压在输入框上。
+   JS 每次弹出时按 .composer 的实际顶边重算，这里的 100px 只是兜底值。
+   居中不能用 left:50% + translateX(-50%)：入场动画以 transform:none 收尾，
+   会把水平位移一起清掉，toast 就会偏右半个身位。 */
+.toast{position:fixed; left:0; right:0; margin:0 auto; width:fit-content;
+  bottom:calc(var(--toast-bottom, 100px) + env(safe-area-inset-bottom, 0px));
+  /* 必须高于所有遮罩（配置中心 .cfg=85、登录 .login-mask=90、弹层 .modal=80）：
+     原来是 70，配置中心里「保存成功 / 已同步」全被压在遮罩和 blur 下面，等于没有反馈 */
+  z-index:120; max-width:min(84vw, 420px); text-align:center;
+  background:rgba(28,28,30,.92); color:#fff; font-size:12.5px; padding:8px 16px; border-radius:99px;
+  box-shadow:0 10px 30px rgba(0,0,0,.25); animation:menuIn .2s var(--spring) both}
+.mask{position:fixed; inset:0; background:rgba(20,26,40,.28); z-index:40; backdrop-filter:blur(2px)}
+
+/* ---------- 响应式 ----------
+   断点依据：三栏最小可用宽度 ≈ 左 240 + 中 440 + 右 300 + 外壳 32 = 1012。
+   原来撑到 860 才切单栏，导致 900 上下中间栏只剩 328px，顶栏文字被压成两行。 */
+@media (max-width:1140px){ .shell{grid-template-columns:240px minmax(0,1fr) 300px} }
+@media (max-width:1000px){
+  body{overflow:hidden}
+  /* 必须是 minmax(0,1fr)：纯 1fr 的 auto 最小宽度会被顶栏内容撑开
+     （320 宽实测顶栏最小内容 353，整页被撑出 33px 横向滚动） */
+  /* 高度走 --vvh（visualViewport.height，见 common.js）：键盘弹起时 100dvh 不缩，
+     输入框会被键盘盖住。--vv-top 处理 iOS 把页面顶上去的情况；不支持时回落 100dvh */
+  .shell{grid-template-columns:minmax(0,1fr); width:100%;
+    height:var(--vvh, 100dvh); margin:var(--vv-top, 0px) 0 0; border-radius:0; border:none;
+    overflow:visible; backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none}
+  .shell > main{min-width:0}
+  .only-narrow{display:grid}
+  .drawer-x{display:grid; position:absolute; top:8px; right:8px; width:30px; height:30px;
+    place-items:center; border:none; border-radius:50%; background:rgba(120,120,128,.14);
+    font-size:18px; color:var(--gray2); z-index:2}
+  .side,.orders{position:fixed; top:0; bottom:0; width:min(300px, 84vw); z-index:50;
+    /* 底部要给常驻切换条让位，否则最后几条消息 / 工单卡永远被条子压着滚不出来 */
+    padding-bottom:calc(16px + var(--dsw-h));
+    transition:transform .3s var(--spring); box-shadow:0 0 40px rgba(16,26,60,.2)}
+  .side{left:0; transform:translateX(-102%); background:#FAFBFD}
+  .orders{right:0; transform:translateX(102%); width:min(340px, 90vw); background:#FFF}
+  .side.open,.orders.open{transform:none}
+  .drawer-switch{display:flex}
+  .shell > main{padding-bottom:var(--dsw-h)}
+  .chat{padding:12px 14px 6px}
+  .composer{padding:4px 12px 12px}
+  .fn-grid{grid-template-columns:repeat(3, minmax(0,1fr))}
+  .goods-list{grid-template-columns:1fr}
+  .bubble{max-width:84%}
+  .msg.user .bubble{max-width:74%}
+  .cites{max-width:100%}
+  .ticket-card{max-width:100%}
+  .topbar{padding:10px 12px}
+  .ident .name{font-size:15px}
+  .online-pill{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important; transition-duration:.001ms!important}
+}
+
+/* ---------- 长会话：向前翻页 ---------- */
+.earlier{display:block; margin:2px auto 12px; border:none; background:rgba(120,120,128,.10);
+  color:var(--gray2); font-size:12px; padding:6px 14px; border-radius:99px;
+  transition:background .2s, transform .16s var(--spring)}
+.earlier:hover{background:rgba(120,120,128,.18)}
+.earlier:active{transform:scale(.97)}
+.earlier:disabled{opacity:.6; cursor:default}
+
+/* ---------- 工单详情 ---------- */
+.tk{cursor:pointer; transition:background .2s, transform .16s var(--spring)}
+.tk:hover{background:#fff; transform:translateY(-1px)}
+.ticket-card.clickable{cursor:pointer; transition:transform .16s var(--spring), box-shadow .2s}
+.ticket-card.clickable:hover{transform:translateY(-1px); box-shadow:0 8px 22px rgba(16,26,60,.12)}
+
+.modal{position:fixed; inset:0; z-index:70; display:grid; place-items:center; padding:20px;
+  background:rgba(20,26,40,.32); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px)}
+.modal-card{width:min(560px,100%); max-height:min(80dvh,680px); display:flex; flex-direction:column;
+  border-radius:20px; overflow:hidden; background:rgba(255,255,255,.97);
+  box-shadow:0 24px 64px rgba(16,26,60,.24)}
+.modal-head{display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:14px 16px; border-bottom:1px solid var(--hair); font-size:14px; font-weight:650}
+.modal-body{flex:1; min-height:0; overflow-y:auto; padding:16px; font-size:13px}
+.modal-foot{display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--hair)}
+.modal-foot .btn{margin:0}
+/* 弹层底部：清空靠左、加载更多靠右。文字按钮要自己居中，否则 flex 默认 stretch 会把它拉成一条 */
+.modal-foot .ses-clear{align-self:center}
+/* .btn 基础样式是 width:100%（左栏里一列按钮用），这里和「清空全部」并排就必须改回自适应 */
+.modal-foot #sesMoreBtn{width:auto; margin-left:auto}
+
+.tk-head{display:flex; align-items:center; gap:8px; margin-bottom:8px}
+.tk-meta{font-size:11px; color:var(--gray)}
+.tk-subject{font-size:15px; font-weight:650; line-height:1.5; margin-bottom:6px; word-break:break-word}
+.tk-para{font-size:12.5px; color:var(--gray2); line-height:1.7; white-space:pre-wrap; word-break:break-word}
+.tk-block{margin-top:16px}
+.tk-label{font-size:11px; color:var(--gray); margin-bottom:8px; letter-spacing:.02em}
+
+.tl{position:relative}
+.tl-item{display:flex; gap:10px; padding-bottom:12px; position:relative}
+.tl-item:last-child{padding-bottom:0}
+.tl-item::before{content:''; position:absolute; left:3px; top:14px; bottom:0; width:1px; background:var(--hair)}
+.tl-item:last-child::before{display:none}
+.tl-dot{width:7px; height:7px; border-radius:50%; background:var(--blue); margin-top:6px; flex:none;
+  box-shadow:0 0 0 3px rgba(10,132,255,.14)}
+.tl-main{min-width:0; flex:1}
+.tl-top{display:flex; justify-content:space-between; gap:10px; font-size:12.5px}
+.tl-time{color:var(--gray); font-size:11px; flex:none}
+.tl-sub{color:var(--gray2); font-size:11.5px; margin-top:2px; line-height:1.6; word-break:break-word}
+
+/* 弹层本身（.modal-body）已经可滚，这里再套一层独立滚动会变成「滚中滚」：
+   手指划到回放区就滚不动弹层了。让它跟着弹层一起滚。 */
+.rp-box{padding:10px 12px; border-radius:12px; background:rgba(120,120,128,.06)}
+.rp + .rp{margin-top:10px}
+.rp-who{font-size:10.5px; color:var(--gray)}
+.rp-text{font-size:12px; line-height:1.6; margin-top:2px; white-space:pre-wrap; word-break:break-word}
+
+@media (max-width:1000px){
+  .modal{padding:12px}
+  .modal-card{max-height:84dvh; border-radius:16px}
+}
+
+/* 320 这类超窄屏：顶栏要放下 ☰ ← logo 店名 ▤，星级和「官方自营」先让位，
+   否则店名被压到只能显示前两个字加省略号 */
+@media (max-width:380px){
+  .ident .meta{display:none}
+  .topbar{gap:8px; padding:10px}
+}
+
+/* ---------- 订单卡：次要操作收进底部一行，减少并列按钮 ---------- */
+.order-top .no[data-ask]{cursor:pointer; text-decoration:underline dotted rgba(60,60,67,.35);
+  text-underline-offset:3px}
+.order-top .no[data-ask]:hover{color:var(--blue2)}
+.order-bot{gap:8px}
+.order-bot .mini{flex:none; border:none; background:rgba(10,132,255,.10); color:var(--blue2);
+  font-size:11.5px; padding:4px 10px; border-radius:99px; white-space:nowrap;
+  transition:background .18s, transform .16s var(--spring)}
+.order-bot .mini:hover{background:rgba(10,132,255,.18)}
+.order-bot .mini:active{transform:scale(.97)}
+
+/* ---------- 购物车数量控件：点击区放大到触屏可用（原来只有 28×20） ---------- */
+.qty-row{align-items:center}
+.qty-row .qty-btn{flex:none; width:36px; height:36px; padding:0; font-size:16px; line-height:1;
+  border-radius:10px; display:grid; place-items:center}
+.qty-row .qty-num{min-width:24px; text-align:center; font-size:13px; font-weight:600; color:var(--ink)}
+.qty-row .ask-btn{flex:1; height:36px}
+
+/* ---------- 表单标签：预填值会盖住 placeholder，必须给可见 label ---------- */
+.field-lbl{display:block; font-size:11.5px; color:var(--gray); margin:0 2px 4px; text-align:left}
+
+/* ---------- 左栏空态：给个容器，别只是夹在两条分隔线中间的一行灰字 ---------- */
+.empty.mini{padding:16px 10px; font-size:12px; line-height:1.7; margin:0}

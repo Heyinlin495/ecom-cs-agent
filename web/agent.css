@@ -1,0 +1,319 @@
+/* 客服工作台（原生）· 复用 app.css 的玻璃材质与气泡 */
+.shell.agent{grid-template-columns:300px minmax(0,1fr) 360px}
+
+/* ---------- 登录 ---------- */
+.login-mask{position:fixed; inset:0; z-index:90; display:grid; place-items:center;
+  background:radial-gradient(60% 50% at 20% 0%, rgba(10,132,255,.18), transparent 60%),
+             radial-gradient(50% 45% at 90% 10%, rgba(175,82,222,.16), transparent 62%), #EEF1F7}
+.login-card{width:min(360px, calc(100vw - 40px)); padding:26px 24px 20px; border-radius:22px;
+  background:rgba(255,255,255,.78); border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 24px 64px rgba(16,26,60,.18); backdrop-filter:blur(30px) saturate(180%);
+  text-align:center}
+.login-logo{width:52px; height:52px; border-radius:15px; margin:0 auto 12px}
+.login-card h1{font-size:19px; letter-spacing:-.02em; margin:0 0 4px}
+.login-sub{font-size:12.5px; color:var(--gray); margin:0 0 16px}
+.login-card .field{text-align:left; margin-bottom:12px}
+.login-tip{font-size:11.5px; color:var(--gray); margin:10px 0 0}
+
+/* ---------- 顶栏（工作台） ---------- */
+.shell.agent .topbar{gap:10px}
+.shell.agent .topbar .ident{flex:1 1 auto; min-width:0}
+.shell.agent .ident .name{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.shell.agent .ident .meta{white-space:nowrap; overflow:hidden}
+.shell.agent .topbar .spacer{flex:0 1 auto}
+.shell.agent .topbar .btn.small{
+  background:rgba(120,120,128,.10); border:none; box-shadow:none; color:var(--ink2);
+  border-radius:10px; padding:6px 12px; white-space:nowrap; width:auto;
+}
+.shell.agent .topbar .btn.small:hover{background:rgba(120,120,128,.18); transform:none}
+.shell.agent .topbar .btn.small.ghost{color:var(--blue); background:transparent}
+.shell.agent .updated{white-space:nowrap}
+
+/* ---------- 左栏 ---------- */
+/* 工单多 / 流转记录长时面板会高过外壳，不给自己滚动就会被 .shell 的 overflow:hidden 裁掉。
+   min-height:0 是防止 grid 项被内容最小高顶破行高。 */
+.shell.agent .side,.shell.agent .orders{min-height:0; overflow-y:auto; overscroll-behavior:contain}
+.side-head{display:flex; align-items:center; justify-content:space-between}
+
+/* 抽屉右上角的收起按钮：手机端抽屉宽 min(320px,86vw)，遮罩只剩几十像素，
+   不给显式关闭入口就等于只能点那条缝 */
+.drawer-x{display:none}
+/* 6 个分组（待分配 / 处理中 / 待确认 / 已关闭 / 已取消 / 全部）：固定 5 列会把
+   「已取消」挤到第二行只剩一个。3 列两行既整齐，侧栏窄时也不会把字挤成两行 */
+.filters{display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:10px 0 12px}
+.filters button{border:none; border-radius:9px; padding:6px 0; font-size:11.5px; color:var(--ink2);
+  background:rgba(255,255,255,.8); border:1px solid rgba(16,26,60,.06); line-height:1.3;
+  transition:background .2s, color .2s, box-shadow .2s}
+.filters button b{display:block; font-size:13px; font-weight:650}
+.filters button.on{background:linear-gradient(180deg,#0A84FF,#0066E0); color:#fff; border-color:transparent;
+  box-shadow:0 6px 16px rgba(10,132,255,.3)}
+.filters button.on b{color:#fff}
+
+.tk-item{background:rgba(255,255,255,.86); border:1px solid rgba(255,255,255,.95); border-radius:14px;
+  padding:10px 12px; margin-bottom:8px; cursor:pointer;
+  box-shadow:0 1px 2px rgba(16,26,60,.05);
+  transition:transform .18s var(--spring), box-shadow .2s, border-color .2s}.tk-item:hover{transform:translateY(-1px); box-shadow:0 10px 24px rgba(16,26,60,.09)}
+.tk-item.on{border-color:rgba(10,132,255,.45); background:rgba(235,245,255,.95);
+  box-shadow:0 8px 22px rgba(10,132,255,.16)}
+.tk-top{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.tk-top .subj{font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.tk-meta{display:flex; align-items:center; justify-content:space-between; margin-top:6px;
+  font-size:11px; color:var(--gray)}
+.tk-meta .no{font-variant-numeric:tabular-nums}
+.urgent{font-size:10px; color:#fff; background:var(--red); border-radius:4px; padding:1px 5px}
+
+/* ---------- 中栏 ---------- */
+.replay{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:16px 24px 6px}
+.replay .empty{margin:40px auto 0; max-width:360px}
+.replay-head{background:rgba(255,255,255,.8); border:1px solid rgba(255,255,255,.9);
+  overflow-wrap:anywhere;
+  border-radius:12px; padding:8px 12px; font-size:12px; color:var(--ink2);
+  margin-bottom:14px; box-shadow:0 1px 2px rgba(16,26,60,.05)}
+.replay .msg{max-width:100%}
+.replay .bubble{max-width:78%}
+/* 客户随消息发来的图片：给个上限，长图不会把回放区撑成一整屏 */
+.replay .rv-pic{display:block; margin-bottom:6px}
+.replay .rv-pic img{max-width:220px; max-height:260px; width:auto; height:auto;
+  border-radius:10px; border:1px solid rgba(16,26,60,.08); object-fit:cover}
+.replay .rv-text{white-space:pre-wrap}
+.replay .msg.agent .bubble{background:rgba(236,248,255,.95); border-color:rgba(10,132,255,.25)}
+.replay .who{font-size:11px; color:var(--gray); margin:0 0 4px 2px}
+/* 回放只取最近 50 条，往前翻的入口固定在头部下方 */
+.replay-more{display:flex; justify-content:center; margin:-4px 0 12px}
+.replay-more button{border:1px solid rgba(10,132,255,.2); background:rgba(236,248,255,.9);
+  color:var(--blue,#0a84ff); border-radius:9px; padding:5px 14px; font-size:12px; cursor:pointer}
+.replay-more button:hover{background:rgba(10,132,255,.1)}
+.reply-row{display:flex; align-items:flex-end; gap:8px; background:rgba(255,255,255,.9);
+  border:1px solid rgba(255,255,255,.95); border-radius:16px; padding:6px 8px 6px 12px;
+  box-shadow:0 1px 2px rgba(16,26,60,.06), 0 10px 26px rgba(16,26,60,.08)}
+.reply-row textarea{flex:1; border:none; outline:none; background:transparent; resize:none;
+  font:inherit; font-size:14px; line-height:1.5; max-height:120px; padding:6px 0; color:var(--ink)}
+/* 提交按钮独立成行；窄屏允许换行，防止按钮被挤出屏幕 */
+.composer .row-btns{margin-top:8px; flex-wrap:wrap}
+.composer .row-btns button{flex:none; padding:7px 14px; font-size:12.5px; white-space:nowrap}
+.composer .row-btns button:disabled{opacity:.45; cursor:not-allowed}
+.updated{font-size:11.5px; color:var(--gray); font-variant-numeric:tabular-nums; margin-right:4px}
+.btn.small{padding:6px 12px; font-size:12.5px; margin:0; border-radius:10px}
+
+/* ---------- 右栏：信息 ---------- */
+.info-card{background:rgba(255,255,255,.9); border:1px solid rgba(255,255,255,.95); border-radius:16px;
+  padding:12px 14px; margin-bottom:10px; box-shadow:var(--shadow); animation:in .4s var(--spring) both}
+.info-title{font-size:12px; color:var(--gray); margin:0 0 8px; letter-spacing:.02em}
+/* 摘要正文：不能写内联 style，CSP 只允许同源样式表 */
+.info-body{font-size:12.5px; line-height:1.65; color:var(--ink2)}
+.info-row{display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+  padding:7px 0; border-bottom:1px solid rgba(60,60,67,.08); font-size:12.5px}
+.info-row:last-child{border-bottom:none}
+.info-row .k{color:var(--gray); flex:none}
+.info-row .v{text-align:right; word-break:break-all}
+.flow{padding:8px 0; border-bottom:1px solid rgba(60,60,67,.08); font-size:12px}
+.flow:last-child{border-bottom:none}
+.flow .ft{color:var(--gray); font-size:11px; display:flex; justify-content:space-between; gap:8px}
+.flow .fa{margin-top:3px; color:var(--ink2)}
+.flow .fc{color:var(--gray2); margin-top:2px; line-height:1.5}
+pre.tools{background:#0F1115; color:#D7DBE3; border-radius:12px; padding:10px 12px; font-size:11px;
+  line-height:1.55; overflow:auto; max-height:220px; margin:0}
+
+/* ---------- 知识库弹窗 ---------- */
+.modal{position:fixed; inset:0; z-index:80; display:grid; place-items:center;
+  background:rgba(20,26,40,.28); backdrop-filter:blur(3px)}
+.modal-card{width:min(520px, calc(100vw - 32px)); max-height:80vh; overflow:auto;
+  background:rgba(255,255,255,.96); border-radius:20px; padding:16px 18px;
+  border:1px solid rgba(255,255,255,.9); box-shadow:0 24px 64px rgba(16,26,60,.22)}
+.modal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px}
+.kb-form{display:grid; grid-template-columns:1.4fr 1fr auto; gap:8px; align-items:center}
+.kb-form .field{margin:0}
+.kb-form .btn{margin:0}
+.kb-list .info-row{font-size:12.5px}
+
+/* 「监控」是 <a> 不是 <button>：复用 .btn.small 的配色，但 <a> 默认带下划线、
+   盒模型也偏小，不修正就会比旁边的按钮矮一截、还多一条下划线 */
+.shell.agent .topbar a.btn.small{display:inline-flex; align-items:center; text-decoration:none}
+.only-wide{display:inline-flex}
+
+/* ---------- 响应式 ----------
+   三栏最小可用宽度 ≈ 左 260 + 中 440 + 右 320 + 外壳 32 = 1052，所以到 1060 就切单栏。
+   原来撑到 900，1024 时中间栏只剩 410，顶栏的「客服工作台」被压成 27px（显示成「客..」）。 */
+@media (max-width:1180px){
+  .shell.agent{grid-template-columns:260px minmax(0,1fr) 320px}
+  /* 这段中间栏只有 470–570px，「更新于 05:34:49」+ 三个按钮 + 标题放不下，
+     实测标题会被压到 64px（显示成「客服工...」） */
+  .shell.agent .topbar .updated{display:none}
+  .shell.agent .ident .meta{display:none}
+}
+@media (max-width:1060px){
+  /* 单栏后 shell 本身也要从「居中卡片」切成满屏，否则 fixed 抽屉会撑大
+     .shell 的 scrollWidth（overflow:hidden 也计入 scrollWidth） */
+  /* 高度走 --vvh（visualViewport.height，见 common.js）：键盘弹起时 100dvh 不缩 */
+  .shell.agent{grid-template-columns:minmax(0,1fr); width:100%;
+    height:var(--vvh, 100dvh); margin:var(--vv-top, 0px) 0 0; border-radius:0;
+    border:none; overflow:visible; backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none}
+  .only-mobile{display:grid}
+  /* 单栏顶栏只放得下 刷新 / 跨境店小蜜 / 退出，监控面板留给宽屏或直接开 URL。
+     选择器必须与上面那条 `a.btn.small` 等强度（都是 (0,5,1)）才能压住它 ——
+     `.btn.small` 是两个类，只写 `a.only-wide` 是 (0,4,1)，输一格，窄屏照样显示 */
+  .shell.agent .topbar a.btn.only-wide{display:none}
+  .shell.agent .main,.shell.agent .replay{min-width:0}
+  .shell.agent .topbar{gap:6px; padding:10px 10px}
+  .shell.agent .topbar .btn.small{padding:6px 9px; font-size:12px}
+  .shell.agent .topbar .ident .name{font-size:15px}
+  .shell.agent .topbar .logo{width:30px;height:30px}
+  .shell.agent .side,.shell.agent .orders{position:fixed; top:0; bottom:0; z-index:50;
+    /* 抽屉要盖住主栏，背景必须实色：留 3% 透光时下面的气泡文字会隐约透出来，
+       截图里像重影。玻璃感交给边框和阴影，不靠半透明 */
+    width:min(320px,86vw); background:#FAFBFD; transition:transform .3s var(--spring);
+    /* 底部给常驻切换条让位，否则最后几条会永远压在条子下面滚不出来 */
+    padding-bottom:calc(16px + var(--dsw-h))}
+  .shell.agent .side{left:0; transform:translateX(-102%)}
+  .shell.agent .orders{right:0; transform:translateX(102%); width:min(360px,90vw)}
+  .shell.agent .side.open,.shell.agent .orders.open{transform:none}
+  .shell.agent .drawer-x{display:grid; position:absolute; top:8px; right:8px; width:30px; height:30px;
+    place-items:center; border:none; border-radius:50%; background:rgba(120,120,128,.14);
+    font-size:18px; line-height:1; color:var(--gray2); z-index:2}
+  /* 给 × 让出位置，别压住「工单」标题和第一张卡片的标题 */
+  .shell.agent .side-head{padding-right:38px}
+  .shell.agent .orders .info-card:first-child .info-title{padding-right:34px}
+  /* 常驻切换条：客户页/工作台断点不同，所以各页自己开这个开关 */
+  .drawer-switch{display:flex}
+  .shell.agent .main{padding-bottom:var(--dsw-h)}
+  .replay{padding:12px 14px 4px}
+  /* 底部安全区由切换条承担（它在 main 下面、贴屏幕底边），composer 不用再叠一次 */
+  .composer{padding:4px 12px 12px}
+  .kb-form{grid-template-columns:1fr}
+}
+
+/* 360/320：顶栏要塞下 ☰ logo 刷新 知识库 ⓘ 退出 六个元素，
+   标题只剩 69px（320 时 36px，显示成「客...」）。让位给按钮，
+   页面身份由 logo + 按钮语义承担。 */
+@media (max-width:420px){
+  .shell.agent .topbar .ident{display:none}
+  .shell.agent .topbar{gap:6px}
+}
+
+/* ---------- 配置中心（全屏配置面板） ---------- */
+.cfg{position:fixed; inset:0; z-index:85; display:grid; place-items:center; padding:20px;
+  background:rgba(20,26,40,.30); backdrop-filter:blur(4px)}
+.cfg-panel{width:min(1120px, calc(100vw - 40px)); height:auto; min-height:440px; max-height:86dvh;
+  display:flex; flex-direction:column; overflow:hidden;
+  background:rgba(252,253,255,.97); border:1px solid rgba(255,255,255,.9);
+  border-radius:22px; box-shadow:0 28px 72px rgba(16,26,60,.24)}
+.cfg-head{display:flex; align-items:center; gap:14px; padding:14px 52px 12px 18px;
+  border-bottom:1px solid var(--hair); flex-wrap:wrap; position:relative}
+.cfg-title{font-size:16px; font-weight:700; letter-spacing:-.01em; white-space:nowrap}
+.cfg-title i{font-style:normal; font-size:11px; color:var(--gray); font-weight:500; margin-left:8px}
+.cfg-tabs{display:flex; gap:4px; flex:1 1 auto; flex-wrap:wrap; min-width:0}
+.cfg-tabs button{border:1px solid transparent; background:rgba(120,120,128,.08); color:var(--ink2);
+  border-radius:9px; padding:6px 11px; font-size:12.5px; line-height:1.2; transition:background .18s, color .18s}
+.cfg-tabs button:hover{background:rgba(120,120,128,.16)}
+.cfg-tabs button.on{background:linear-gradient(180deg,#0A84FF,#0066E0); color:#fff;
+  box-shadow:0 6px 14px rgba(10,132,255,.28)}
+.cfg-close{position:absolute; top:12px; right:14px; width:30px; height:30px; border:none;
+  border-radius:50%; font-size:18px; line-height:1; background:rgba(120,120,128,.12);
+  color:var(--gray2); display:grid; place-items:center}
+.cfg-body{flex:1; min-height:0; overflow-y:auto; padding:16px 18px 22px}
+.cfg-loading,.cfg-empty{padding:26px 4px; text-align:center; font-size:13px; color:var(--gray)}
+
+.cfg-toolbar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px}
+.cfg-btn{width:auto; margin:0; padding:7px 13px; font-size:12.5px; border-radius:10px}
+a.cfg-btn{display:inline-block; text-align:center; text-decoration:none; color:var(--ink)}
+a.cfg-btn.primary{color:#fff}
+.cfg-col{width:auto; min-width:130px; margin:0}
+.cfg-hint{font-size:11.5px; color:var(--gray); line-height:1.5}
+
+.cfg-list{display:flex; flex-direction:column; gap:6px}
+.cfg-row{display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:9px 12px; border-radius:12px; background:rgba(255,255,255,.92);
+  border:1px solid rgba(16,26,60,.06); box-shadow:0 1px 2px rgba(16,26,60,.04); flex-wrap:wrap}
+.cfg-row-main{display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; font-size:13px}
+.cfg-row-main b{font-weight:600; overflow-wrap:anywhere}
+.cfg-row-act{display:flex; gap:6px; flex:none}
+.cfg-row-act button{border:1px solid rgba(10,132,255,.2); background:rgba(236,248,255,.85);
+  color:var(--blue2); border-radius:9px; padding:4px 10px; font-size:12px}
+.cfg-row-act button:hover{background:rgba(10,132,255,.12)}
+.cfg-row-act button.danger{color:var(--red); border-color:rgba(255,59,48,.24); background:rgba(255,59,48,.06)}
+.cfg-tag{font-size:11px; color:var(--gray2); background:rgba(120,120,128,.10);
+  border-radius:6px; padding:1px 7px; white-space:nowrap}
+.cfg-sub{font-size:11.5px; color:var(--gray); overflow-wrap:anywhere}
+.cfg-pill{font-size:10.5px; border-radius:99px; padding:1px 8px; white-space:nowrap}
+.cfg-pill.blue{color:#0066E0; background:rgba(10,132,255,.12)}
+.cfg-pill.gray{color:var(--gray2); background:rgba(120,120,128,.12)}
+
+.cfg-form{margin-top:16px; padding:16px 16px 12px; border-radius:16px;
+  background:rgba(255,255,255,.96); border:1px solid rgba(16,26,60,.08);
+  box-shadow:0 10px 30px rgba(16,26,60,.08)}
+.cfg-form-grid{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0 12px}
+.cfg-field{display:block; margin-bottom:6px; min-width:0}
+.cfg-field>span{display:block; font-size:11.5px; color:var(--gray); margin:0 0 4px 2px}
+.cfg-field .field{margin-bottom:8px}
+.cfg-form textarea.field{resize:vertical; line-height:1.55; font-size:12.5px}
+.cfg-form .field{font-size:12.5px}
+.cfg-check{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink2); margin:4px 0 10px}
+.cfg-form-foot{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px}
+
+.cfg-nodes{margin:6px 0 10px; padding:12px; border-radius:14px; background:rgba(246,248,252,.9);
+  border:1px dashed rgba(16,26,60,.12)}
+.cfg-nodes-head{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; font-size:13px}
+.cfg-node{background:#fff; border:1px solid rgba(16,26,60,.08); border-radius:12px;
+  padding:10px; margin-bottom:8px}
+.cfg-node-head{display:flex; align-items:center; gap:6px; margin-bottom:6px}
+.cfg-node-head .field{margin:0}
+.cfg-node-id{max-width:110px}
+.cfg-node .field{margin-bottom:6px}
+.cfg-mini{border:1px solid rgba(10,132,255,.22); background:rgba(236,248,255,.9); color:var(--blue2);
+  border-radius:8px; padding:4px 9px; font-size:12px; line-height:1.3}
+.cfg-mini.danger{color:var(--red); border-color:rgba(255,59,48,.24); background:rgba(255,59,48,.06)}
+.cfg-opts{margin-top:4px; display:flex; flex-direction:column; align-items:flex-start; gap:6px}
+.cfg-opts .cfg-opt{width:100%}
+.cfg-opt{display:grid; grid-template-columns:minmax(0,1fr) 150px 32px; gap:6px; align-items:center}
+.cfg-opt .field{margin:0}
+
+.cfg-preview{margin:12px 0 0; padding:12px 14px; border-radius:12px; font-size:12.5px; line-height:1.65;
+  white-space:pre-wrap; overflow-wrap:anywhere; background:#0F1115; color:#D7DBE3; max-height:240px; overflow:auto}
+.cfg-preview-box{margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.cfg-preview-box .field{margin:0; flex:1 1 240px}
+.cfg-card{padding:16px 18px; border-radius:16px; background:rgba(255,255,255,.94);
+  border:1px solid rgba(16,26,60,.07); font-size:13px; line-height:1.75; color:var(--ink2)}
+.cfg-card h3{font-size:12.5px; color:var(--gray); font-weight:600; margin:12px 0 4px}
+.cfg-card h3:first-child{margin-top:0}
+.cfg-card code{background:rgba(10,132,255,.08); color:var(--blue2); border-radius:5px; padding:0 5px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px}
+
+@media (max-width:900px){
+  .cfg{padding:0}
+  .cfg-panel{width:100%; height:var(--vvh, 100dvh); border-radius:0; border:none}
+  .cfg-form-grid{grid-template-columns:1fr}
+  .cfg-opt{grid-template-columns:minmax(0,1fr) 110px 30px}
+  .cfg-head{padding:12px 52px 10px 14px; gap:8px}
+  .cfg-tabs{flex:1 1 100%}
+  .cfg-body{padding:12px 14px 20px}
+  .cfg-row{align-items:flex-start}
+  .cfg-row-act{margin-left:auto}
+}
+
+/* ---------- 配置中心 · 店铺信息（顶栏预览） ---------- */
+.cfg-brand{display:flex; align-items:center; gap:10px; margin:6px 0 8px;
+  padding:10px 12px; border-radius:14px; background:#fff;
+  border:1px solid rgba(16,26,60,.07); box-shadow:0 1px 2px rgba(16,26,60,.04);
+  max-width:360px}
+.cfg-brand-logo{flex:none; width:34px; height:34px; border-radius:10px; color:#fff;
+  font-size:16px; line-height:1; display:grid; place-items:center;
+  background:linear-gradient(180deg,#FF7A59,#FF5A3C); box-shadow:0 4px 10px rgba(255,90,60,.24)}
+.cfg-brand-body{min-width:0}
+.cfg-brand-name{font-size:15px; font-weight:650; letter-spacing:-.01em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.cfg-brand-meta{font-size:11.5px; color:var(--gray); margin-top:2px; white-space:nowrap}
+.cfg-brand-meta .s{color:var(--orange); letter-spacing:1px; font-size:10px}
+
+/* ---------- 转派选择弹层（复用 app.css 的 .modal 骨架） ---------- */
+.pick-list{display:flex; flex-direction:column; gap:8px}
+.pick-item{display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+  padding:10px 12px; border-radius:12px; cursor:pointer;
+  background:rgba(255,255,255,.9); border:1px solid rgba(16,26,60,.08);
+  transition:border-color .18s, box-shadow .18s}
+.pick-item:hover{border-color:rgba(10,132,255,.5); box-shadow:0 6px 16px rgba(10,132,255,.14)}
+.pick-avatar{flex:none; width:34px; height:34px; border-radius:50%;
+  display:grid; place-items:center; font-weight:650; font-size:14px;
+  color:#0A84FF; background:rgba(10,132,255,.12)}
+.pick-info{min-width:0; display:flex; flex-direction:column; gap:2px}
+.pick-info b{font-size:13.5px; font-weight:600}
+.pick-info i{font-style:normal; font-size:11.5px; color:var(--gray)}

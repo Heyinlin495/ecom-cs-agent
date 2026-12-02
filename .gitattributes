@@ -1,0 +1,4 @@
+# 批处理文件必须 CRLF：cmd.exe 按 CR 切行，纯 LF 的 .bat 会被解析器切成碎片
+# （症状：'s' 不是内部或外部命令、连字符行被截断、%VAR% 展开为空）
+*.bat text eol=crlf
+*.cmd text eol=crlf

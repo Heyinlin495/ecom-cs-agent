@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>客服工作台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="agent.css">
+</head>
+<body data-client="agent">
+<div class="bg" aria-hidden="true"></div>
+
+<!-- 登录 -->
+<div class="login-mask" id="loginMask">
+  <form class="login-card" id="loginForm">
+    <img class="login-logo" id="logo1" alt="">
+    <h1>客服工作台</h1>
+    <p class="login-sub">请使用客服账号登录</p>
+    <label class="field-lbl" for="acc">客服账号</label>
+    <input class="field" id="acc" placeholder="如 agent01" value="agent01" autocomplete="username">
+    <label class="field-lbl" for="pwd">密码</label>
+    <input class="field" id="pwd" type="password" placeholder="请输入密码" value="agent123" autocomplete="current-password">
+    <button class="btn primary" type="submit">登录</button>
+    <p class="login-tip">演示账号 agent01 / agent123 · agent02 / agent123</p>
+  </form>
+</div>
+
+<div class="shell agent" id="shell" hidden>
+  <!-- 左：工单列表 -->
+  <aside class="side">
+    <button class="drawer-x" data-close title="收起">×</button>
+    <div class="side-head"><h1 class="side-title">工单</h1></div>
+    <div class="filters" id="filters"></div>
+    <div id="ticketList"></div>
+  </aside>
+
+  <!-- 中：回放 + 回复 -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon only-mobile" id="btnSide" title="工单列表">☰</button>
+      <img class="logo" id="logo2" alt="">
+      <div class="ident">
+        <div class="name">客服工作台</div>
+        <div class="meta"><span class="online-pill"><i></i><span id="who">在线接单</span></span></div>
+      </div>
+      <div class="spacer"></div>
+      <span class="updated" id="updated"></span>
+      <button class="btn small" id="btnRefresh">刷新</button>
+      <button class="btn small" id="btnCfg">跨境店小蜜</button>
+      <!-- 监控面板是独立页（/app/metrics.html），新窗口打开：它是给运维盯着看的，
+           不该占工作台的布局，也不该在客服处理工单时反复抢焦点 -->
+      <a class="btn small only-wide" id="btnMetrics" href="metrics.html" target="_blank" rel="noopener">监控</a>
+      <button class="icon only-mobile" id="btnInfo" title="工单信息">ⓘ</button>
+      <button class="btn small ghost" id="btnLogout">退出</button>
+    </header>
+
+    <div class="replay" id="replay"></div>
+
+    <div class="composer" id="replyArea">
+      <div class="reply-row">
+        <textarea id="reply" rows="1" placeholder="回复用户；或写处理结果后点右侧按钮"></textarea>
+        <button class="send" id="btnReply" title="发送回复">↑</button>
+      </div>
+      <div class="row-btns">
+        <button id="btnSubmit">提交处理结果，等待用户确认</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 右：工单信息 -->
+  <aside class="orders" id="infoPanel"></aside>
+</div>
+
+<!-- 配置中心：跨境店小蜜参数（商品/活动/FAQ/跟单/问答流/知识库/导出） -->
+<div class="cfg" id="cfg" hidden>
+  <div class="cfg-panel">
+    <header class="cfg-head">
+      <div class="cfg-title">跨境店小蜜<i>配置中心 · 改完即生效</i></div>
+      <nav class="cfg-tabs" id="cfgTabs">
+        <button type="button" data-tab="products" class="on">商品</button>
+        <button type="button" data-tab="promos">活动</button>
+        <button type="button" data-tab="faqs">FAQ</button>
+        <button type="button" data-tab="scenes">跟单</button>
+        <button type="button" data-tab="flows">问答流</button>
+        <button type="button" data-tab="shop">店铺信息</button>
+        <button type="button" data-tab="kb">知识库</button>
+        <button type="button" data-tab="export">导出</button>
+      </nav>
+      <button class="icon cfg-close" id="cfgClose" title="关闭">×</button>
+    </header>
+    <div class="cfg-body" id="cfgBody"></div>
+  </div>
+</div>
+<div class="mask" id="mask" hidden></div>
+
+<!-- 手机端常驻的抽屉开关：关着也能一键展开，展开后同一个按钮变「收起」 -->
+<div class="drawer-switch" id="drawerSwitch">
+  <button type="button" data-drawer="side" data-label="工单列表" aria-expanded="false" aria-controls="side">
+    <span class="dsw-ico">☰</span><span class="dsw-lbl">工单列表</span></button>
+  <button type="button" data-drawer="orders" data-label="工单信息" aria-expanded="false" aria-controls="infoPanel">
+    <span class="dsw-ico">ⓘ</span><span class="dsw-lbl">工单信息</span></button>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<!-- 转派：选一位客服（/auth/agents 拉真实清单，不写死目标） -->
+<div class="modal" id="pickModal" hidden>
+  <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+    <div class="modal-head"><span id="pickTitle">转派给哪位客服</span>
+      <button class="icon" id="pickClose" title="关闭">×</button></div>
+    <div class="modal-body"><div class="pick-list" id="pickBody"></div></div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script src="agent.js"></script>
+<script src="config.js"></script>
+</body>
+</html>

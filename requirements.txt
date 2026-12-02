@@ -1,0 +1,40 @@
+# ---- Web 框架 ----
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pydantic>=2.7
+pydantic-settings>=2.3
+
+# ---- Agent / LLM ----
+langchain-core>=0.3
+langchain-openai>=0.2
+langchain-text-splitters>=0.3
+langgraph>=0.2
+openai>=1.52          # 语音输入用 chat.completions + input_audio（1.52 起支持）
+
+# ---- RAG / 向量库 ----
+chromadb>=0.5
+numpy>=1.26
+# 可选：本地 Embedding（EMBEDDING_PROVIDER=local 时需要）
+# sentence-transformers>=3.0
+
+# ---- 数据库 ----
+SQLAlchemy>=2.0
+alembic>=1.13
+# MySQL 时需要
+pymysql>=1.1
+cryptography>=42
+
+# ---- 文档解析 ----
+pypdf>=4.0
+python-docx>=1.1
+# 聊天图片上传的真解码校验（/upload/image，缺失时退回只验文件头）
+Pillow>=10
+
+# ---- 前端 / 脚本 ----
+# 页面由后端直接托管原生 HTML/CSS/JS（web/），不依赖前端框架
+requests>=2.32
+httpx>=0.27
+
+# ---- 测试 ----
+pytest>=8.0

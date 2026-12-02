@@ -1,0 +1,144 @@
+/* 运行监控面板（原生，同源托管 /app/metrics.html）
+   不引外部库：CSP 是 default-src 'self'，CDN 的图表库会被直接拦掉；
+   需要的只是几条条形和一条折线，canvas 足够。 */
+:root{
+  --blue:#0A84FF; --green:#34C759; --orange:#FF9500; --red:#FF3B30;
+  --purple:#AF52DE; --ink:#141416; --ink2:#3A3A3C; --gray:#8A8A8E; --gray2:#545458;
+  --hair:rgba(60,60,67,.12); --card:rgba(255,255,255,.86);
+  --shadow:0 1px 2px rgba(16,26,60,.05), 0 12px 32px rgba(16,26,60,.08);
+  --ease:cubic-bezier(.4,0,.2,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0; color:var(--ink); background:#F2F4F8; min-height:100vh;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  padding-bottom:40px;
+}
+.bg{position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:radial-gradient(60% 46% at 12% 0%, rgba(10,132,255,.14), transparent 62%),
+             radial-gradient(48% 40% at 92% 4%, rgba(175,82,222,.12), transparent 64%)}
+
+/* ---------- 顶栏 ---------- */
+.bar{position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:12px;
+  padding:12px 20px; background:rgba(255,255,255,.78); border-bottom:1px solid var(--hair);
+  backdrop-filter:saturate(180%) blur(20px)}
+.logo{width:34px; height:34px; border-radius:10px; flex:none}
+.ident{min-width:0}
+.ident .name{font-size:15px; font-weight:600; letter-spacing:-.01em; line-height:1.25}
+.ident .meta{font-size:11.5px; color:var(--gray); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.spacer{flex:1 1 auto}
+.pill{display:inline-flex; align-items:center; gap:6px; flex:none;
+  font-size:12px; color:var(--gray2); background:rgba(120,120,128,.10);
+  border-radius:999px; padding:5px 11px; white-space:nowrap}
+.pill i{width:7px; height:7px; border-radius:50%; background:var(--gray); flex:none}
+.pill.ok{color:#1F7A33; background:rgba(52,199,89,.14)} .pill.ok i{background:var(--green)}
+.pill.warn{color:#9A5B00; background:rgba(255,149,0,.16)} .pill.warn i{background:var(--orange)}
+.pill.bad{color:#9F1D18; background:rgba(255,59,48,.14)} .pill.bad i{background:var(--red)}
+.switch{display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--gray2);
+  cursor:pointer; user-select:none; white-space:nowrap}
+.switch input{width:0; height:0; position:absolute; opacity:0}
+.switch span.track{width:34px; height:20px; border-radius:999px; background:rgba(120,120,128,.28);
+  position:relative; transition:background .2s var(--ease); flex:none}
+.switch span.track::after{content:""; position:absolute; top:2px; left:2px; width:16px; height:16px;
+  border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.24);
+  transition:transform .2s var(--ease)}
+.switch input:checked + span.track{background:var(--green)}
+.switch input:checked + span.track::after{transform:translateX(14px)}
+.switch input:focus-visible + span.track{outline:2px solid var(--blue); outline-offset:2px}
+
+.btn{font:inherit; font-size:12.5px; color:var(--ink2); text-decoration:none; cursor:pointer;
+  background:rgba(120,120,128,.10); border:none; border-radius:10px; padding:7px 13px;
+  white-space:nowrap; transition:background .15s var(--ease)}
+.btn:hover{background:rgba(120,120,128,.18)}
+.btn.primary{background:var(--blue); color:#fff}
+.btn.primary:hover{background:#0A78E8}
+.btn.ghost{background:transparent; color:var(--blue)}
+
+/* ---------- 令牌条 ---------- */
+.token-bar{display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  margin:14px 20px 0; padding:12px 16px; border-radius:14px;
+  background:rgba(255,149,0,.10); border:1px solid rgba(255,149,0,.28); font-size:12.5px; color:#8A5200}
+.token-bar input{font:inherit; font-size:13px; padding:7px 11px; border-radius:9px;
+  border:1px solid rgba(60,60,67,.18); background:#fff; color:var(--ink); min-width:200px; flex:0 1 260px}
+.token-bar .hint{color:rgba(138,82,0,.72)}
+
+/* ---------- 布局 ---------- */
+.wrap{max-width:1240px; margin:0 auto; padding:18px 20px 0; display:flex; flex-direction:column; gap:16px}
+/* 8 张卡固定 4 列：auto-fit + minmax 在 1240 宽会挤出 6 列，
+   第二行只剩两张孤零零的卡，读起来像漏了两块 */
+.cards{display:grid; gap:12px; grid-template-columns:repeat(4, minmax(0, 1fr))}
+.card{padding:15px 16px 14px; border-radius:16px; background:var(--card);
+  border:1px solid rgba(255,255,255,.9); box-shadow:var(--shadow);
+  backdrop-filter:blur(22px) saturate(180%)}
+.card .k{font-size:12px; color:var(--gray); display:flex; align-items:center; gap:6px}
+.card .v{font-size:27px; font-weight:600; letter-spacing:-.02em; margin-top:7px;
+  font-variant-numeric:tabular-nums; line-height:1.1}
+.card .d{font-size:11.5px; color:var(--gray); margin-top:5px; font-variant-numeric:tabular-nums}
+.card.hot .v{color:var(--red)}
+.card.good .v{color:#1F7A33}
+.card.warm .v{color:#9A5B00}
+
+.panel{padding:16px 18px 18px; border-radius:18px; background:var(--card);
+  border:1px solid rgba(255,255,255,.9); box-shadow:var(--shadow);
+  backdrop-filter:blur(22px) saturate(180%)}
+.panel h2{font-size:13px; font-weight:600; color:var(--ink2); margin:0 0 4px;
+  display:flex; align-items:center; gap:8px}
+.panel h2 small{font-weight:400; color:var(--gray); font-size:11.5px}
+/* minmax 的下限必须能缩到容器宽度以内：写死 320px 时，320 宽视口的可用宽度只有
+   296（两侧各 12 padding），网格会按 320 放两个列轨道，整页横向溢出 12px。
+   `min(320px, 100%)` 让它在小屏自动退化成单列。 */
+.grid2{display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(min(320px, 100%), 1fr))}
+.muted{font-size:12.5px; color:var(--gray); margin:8px 0 0}
+
+/* ---------- 折线 ---------- */
+.chart{position:relative; height:180px; margin-top:8px}
+.chart canvas{width:100%; height:100%; display:block}
+.legend{display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; font-size:11.5px; color:var(--gray2)}
+.legend b{display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:6px;
+  vertical-align:-1px}
+.legend .sw-qps{background:#0A84FF}
+.legend .sw-fault{background:#FF3B30}
+.legend .legend-note{color:var(--gray)}
+
+/* ---------- 条形 ---------- */
+.rows{display:flex; flex-direction:column; gap:9px; margin-top:12px}
+.row{display:grid; grid-template-columns:minmax(90px, 1fr) 3fr auto; gap:10px; align-items:center;
+  font-size:12.5px}
+.row .lbl{color:var(--ink2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.row .track{height:8px; border-radius:999px; background:rgba(120,120,128,.12); overflow:hidden;
+  /* display:block 不能省：.track 是 <span>，作为 grid item 会被 blockify，
+     它里面的 .fill 仍是 inline —— inline 元素不接 width/height，条形会一直停在 0 宽 */
+  display:block}
+.row .fill{display:block; height:100%; border-radius:999px; background:var(--blue); width:0;
+  transition:width .35s var(--ease)}
+.row .num{color:var(--gray2); font-variant-numeric:tabular-nums; white-space:nowrap;
+  min-width:64px; text-align:right}
+.row.dim .lbl{color:var(--gray)}
+
+/* 告警 */
+.alerts{display:flex; flex-direction:column; gap:9px; margin-top:12px}
+.alert{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:12px;
+  background:rgba(255,59,48,.07); border:1px solid rgba(255,59,48,.20); font-size:12.5px}
+.alert .dot{width:8px; height:8px; border-radius:50%; background:var(--red); margin-top:5px; flex:none}
+.alert .t{font-weight:600; color:#9F1D18}
+.alert .s{color:var(--gray2); margin-top:2px; font-variant-numeric:tabular-nums}
+.empty{padding:14px 0; font-size:12.5px; color:var(--gray)}
+
+pre.raw{margin:12px 0 0; padding:12px 14px; border-radius:12px; background:rgba(120,120,128,.07);
+  font-size:11.5px; line-height:1.6; color:var(--gray2); max-height:280px; overflow:auto;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap;
+  word-break:break-all}
+.foot{max-width:1240px; margin:14px auto 0; padding:0 20px; font-size:11.5px; color:var(--gray)}
+
+@media (max-width:720px){
+  .bar{padding:10px 12px; gap:8px; flex-wrap:wrap}
+  .bar .ident .meta{display:none}
+  .wrap{padding:14px 12px 0}
+  .cards{grid-template-columns:repeat(2, minmax(0, 1fr))}
+  .card .v{font-size:23px}
+  .chart{height:150px}
+  .row{grid-template-columns:minmax(72px,1fr) 2fr auto; gap:8px}
+  .row .num{min-width:52px}
+}

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>在线客服</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<div class="shell">
+  <!-- 左：消息 -->
+  <aside class="side" id="side">
+    <button class="drawer-x" data-close title="收起">×</button>
+    <h1 class="side-title">消息</h1>
+    <div id="account"></div>
+    <div class="sep"></div>
+    <div id="contacts"></div>
+    <div class="sep"></div>
+    <div class="side-label">我的工单</div>
+    <div id="tickets"></div>
+    <!-- 历史会话：只有登录用户才有「属于我的」这个概念，匿名靠本地保存的 sid 找回 -->
+    <div class="side-label ses-head" id="sesLabel" hidden><span>历史会话</span><span class="ses-acts"
+      ><button class="ses-clear" id="sesClear" hidden title="清空全部历史会话">清空全部</button
+      ><button class="ses-clear" id="sesPurge" hidden
+        title="先逐张取消进行中的工单，再清空全部历史会话">彻底清空</button></span></div>
+    <div id="sessions" hidden></div>
+  </aside>
+
+  <!-- 中：对话 -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon only-narrow" id="btnSide" title="消息" aria-label="打开消息列表">☰</button>
+      <button class="icon" id="btnBack" title="新建对话" aria-label="新建对话"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 3.4v9.2M3.4 8h9.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      <img class="logo" alt="" id="brandLogo">
+      <div class="ident">
+        <!-- 全站唯一的店名占位就在这里：JS（app.js 的 PLACEHOLDER_SHOP）直接读这行文字，
+             不再自带一份字面量；标签页标题也由 applyBrand() 用同一份店名拼。
+             真实值以 /meta 为准（配置中心「店铺信息」或 .env 的 SHOP_NAME）。
+             副行留空（hidden）是故意的：宁可晚 100ms 出现，也不要先闪一个写死的 4.9。 -->
+        <div class="name" id="brandName">咕咕嘎嘎</div>
+        <div class="meta" id="brandMeta" hidden></div>
+      </div>
+      <div class="spacer"></div>
+      <span class="online-pill"><i></i>奶蛙在线</span>
+      <button class="icon only-narrow" id="btnRight" title="订单" aria-label="打开订单面板">▤</button>
+    </header>
+
+    <div class="chat" id="chat"></div>
+
+    <div class="composer">
+      <div class="quote" id="quoteBar" hidden>
+        <span class="q-mark">❝</span><span id="quoteText"></span>
+        <button id="quoteClear" class="q-x" title="取消引用">×</button>
+      </div>
+      <!-- 待发送的图片：上传成功后先挂在这里，跟下一条消息一起发出去，
+           用户可以先打一句「这个角磕破了」再发送 -->
+      <div class="attach" id="attachBar" hidden>
+        <div class="attach-thumb">
+          <img id="attachImg" alt="待发送的图片">
+          <button class="attach-x" id="attachClear" title="移除这张图片" aria-label="移除图片">×</button>
+        </div>
+        <span class="attach-tip">图片会随下一条消息一起发给客服</span>
+      </div>
+      <div class="inputwrap">
+        <!-- 语音输入：点一下在输入框下方展开面板，再按住大麦克风说话。
+             后端没有真实 ASR 时 /meta 的 voice=false，这个按钮不会渲染
+             （转出来全是同一句话的假功能比没有更糟）。 -->
+        <button class="fn-btn mic-btn" id="btnVoice" type="button" hidden
+                title="语音输入" aria-label="打开语音输入">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none"
+               stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2.8" width="6" height="11.2" rx="3"/>
+            <path d="M5.6 11.2a6.4 6.4 0 0 0 12.8 0M12 17.6V21M9 21h6"/>
+          </svg>
+        </button>
+        <textarea id="input" rows="1" maxlength="2000" placeholder="请描述您遇到的问题…"></textarea>
+        <button class="fn-btn" id="btnFn" title="更多功能" aria-label="展开更多功能"
+                aria-expanded="false" aria-controls="fnPanel">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none"
+               stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="12" r="9.2"/>
+            <path d="M8.6 14.2c.8 1.1 2 1.8 3.4 1.8s2.6-.7 3.4-1.8"/>
+            <path d="M9 9.6h.01M15 9.6h.01" stroke-width="2.4"/>
+          </svg>
+        </button>
+        <button class="send" id="btnSend" title="发送" aria-label="发送">↑</button>
+      </div>
+
+      <!-- 语音录入面板：点麦克风后在输入框**下方**就地展开（不遮屏），
+           按住中间的大麦克风说话、松手转文字。左「清除」退出、右「完成」结束并转写。 -->
+      <div class="voice-panel" id="voicePanel" hidden role="group" aria-label="语音输入">
+        <div class="voice-row">
+          <button class="voice-side" id="voiceClear" type="button">清除</button>
+          <button class="voice-mic" id="voiceMic" type="button" aria-label="按住说话">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11" rx="3"/>
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>
+            </svg>
+          </button>
+          <button class="voice-side" id="voiceDone" type="button">完成</button>
+        </div>
+        <div class="voice-tip" id="voiceTip" aria-live="polite" aria-atomic="true">按住说话转文字</div>
+        <div class="voice-time" id="voiceTime"></div>
+      </div>
+
+      <!-- 展开面板：四个入口，全部接真实接口（上传 / 右栏 / 商品 / 评价） -->
+      <div class="fn-panel" id="fnPanel" hidden>
+        <div class="fn-head">
+          <span>想做什么？</span>
+          <button class="fn-close" id="fnClose" title="收起" aria-label="收起功能面板">×</button>
+        </div>
+        <div class="fn-grid">
+          <button class="fn-item" data-fn="album">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linejoin="round">
+              <rect x="3.2" y="5" width="17.6" height="14" rx="3.2"/>
+              <circle cx="15.6" cy="9.8" r="1.5" fill="currentColor" stroke="none"/>
+              <path d="M3.6 16.4l4.6-4.2a2 2 0 0 1 2.7 0l3.3 3.1"/>
+            </svg><span>相册</span>
+          </button>
+          <button class="fn-item" data-fn="orders">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="3.4" width="14" height="17.2" rx="2.6"/>
+              <path d="M8.6 8.6h6.8M8.6 12.2h6.8M8.6 15.8h4.2"/>
+            </svg><span>订单</span>
+          </button>
+          <button class="fn-item" data-fn="goods">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linejoin="round">
+              <path d="M5.4 7.6h13.2l1 12.2a1.4 1.4 0 0 1-1.4 1.5H5.8a1.4 1.4 0 0 1-1.4-1.5z"/>
+              <path d="M9 9.4V6.6a3 3 0 0 1 6 0v2.8"/>
+            </svg><span>商品</span>
+          </button>
+          <button class="fn-item" data-fn="rate">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
+              <path d="M12 2.9l2.7 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2l-5.5 2.9 1.1-6.2L3.1 9.5l6.2-.9z"/>
+            </svg><span>服务评价</span>
+          </button>
+        </div>
+      </div>
+      <input class="visually-hidden" type="file" id="fileAlbum" accept="image/*">
+    </div>
+  </main>
+
+  <!-- 右：订单 / 浏览 / 关注 / 购物车 -->
+  <aside class="orders" id="orders">
+    <button class="drawer-x" data-close title="收起">×</button>
+    <div class="seg" id="seg">
+      <button data-tab="orders" class="on">订单</button>
+      <button data-tab="browse">浏览</button>
+      <button data-tab="fav">关注</button>
+      <button data-tab="cart">购物车</button>
+    </div>
+    <div id="panel"></div>
+  </aside>
+</div>
+
+<!-- 手机端常驻的抽屉开关：关着也能一键展开，展开后同一个按钮变「收起」 -->
+<div class="drawer-switch" id="drawerSwitch">
+  <button type="button" data-drawer="side" data-label="消息" aria-expanded="false" aria-controls="side">
+    <span class="dsw-ico">☰</span><span class="dsw-lbl">消息</span></button>
+  <button type="button" data-drawer="orders" data-label="订单" aria-expanded="false" aria-controls="orders">
+    <span class="dsw-ico">▤</span><span class="dsw-lbl">订单</span></button>
+</div>
+
+<!-- 消息操作菜单 -->
+<div class="menu" id="menu" hidden>
+  <button data-act="copy"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.2" y="1.2" width="9.6" height="9.6" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.8 13.2a2.2 2.2 0 0 1-2.2 2.2H3.4a2.2 2.2 0 0 1-2.2-2.2V6.8a2.2 2.2 0 0 1 2.2-2.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>复制</button>
+  <button data-act="quote"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 9.5c0-2.6 1.3-4.4 3.6-5.4l.7 1.3C6 6.3 5.4 7.2 5.3 8.2H7v5H3zM9.4 9.5c0-2.6 1.3-4.4 3.6-5.4l.7 1.3c-1.3.9-1.9 1.8-2 2.8H13v5H9.4z" fill="currentColor"/></svg>引用</button>
+  <button data-act="report"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 14V1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.8 2.2h6.4l-1.4 2.4 1.4 2.4H4.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>举报</button>
+</div>
+<div class="mask" id="mask" hidden></div>
+<!-- 语音录入面板：点输入框左侧麦克风先进入这里待命（不是直接开录），
+     再按住中间的大麦克风说话、松手转文字。交互照微信语音输入：
+     左「清除」、中大麦克风、右「完成」，下方一句提示。
+     录音中显示计时；转写中显示「正在转成文字…」，期间不接受新的长按。 -->
+<div class="toast" id="toast" hidden></div>
+
+<!-- 工单详情 -->
+<div class="modal" id="tkModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tkTitle">
+    <div class="modal-head"><span id="tkTitle">工单详情</span><button class="icon" id="tkClose" title="关闭">×</button></div>
+    <div class="modal-body" id="tkBody"></div>
+    <div class="modal-foot" id="tkFoot" hidden></div>
+  </div>
+</div>
+
+<!-- 我的工单（全部）：左栏只放最近 5 条，超过就从这里看全 -->
+<div class="modal" id="tkListModal" hidden>
+  <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="tkListTitle">
+    <div class="modal-head"><span id="tkListTitle">我的工单</span><button class="icon" id="tkListClose" title="关闭">×</button></div>
+    <div class="modal-body" id="tkListBody"></div>
+    <div class="modal-foot" id="tkListFoot" hidden></div>
+  </div>
+</div>
+
+<!-- 历史会话（全部）：左栏只放最近 3 个 -->
+<div class="modal" id="sesListModal" hidden>
+  <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="sesListTitle">
+    <div class="modal-head"><span id="sesListTitle">历史会话</span><button class="icon" id="sesListClose" title="关闭">×</button></div>
+    <div class="modal-body" id="sesListBody"></div>
+    <div class="modal-foot" id="sesListFoot" hidden></div>
+  </div>
+</div>
+
+<!-- 商品：从功能面板点进来，选一件直接问 -->
+<div class="modal" id="goodsModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="goodsTitle">
+    <div class="modal-head"><span id="goodsTitle">选一件商品问问</span>
+      <button class="icon" id="goodsClose" title="关闭">×</button></div>
+    <div class="modal-body" id="goodsBody"></div>
+  </div>
+</div>
+
+<!-- 服务评价：对最近一条奶蛙回答打分，落 /feedback -->
+<div class="modal" id="rateModal" hidden>
+  <div class="modal-card narrow" role="dialog" aria-modal="true" aria-labelledby="rateTitle">
+    <div class="modal-head"><span id="rateTitle">服务评价</span>
+      <button class="icon" id="rateClose" title="关闭">×</button></div>
+    <div class="modal-body">
+      <div class="rate-q" id="rateQ">这次服务您满意吗？</div>
+      <div class="rate-stars" id="rateStars" role="radiogroup" aria-label="满意度评分">
+        <button type="button" data-star="1" role="radio" aria-checked="false" title="很不满意">★</button>
+        <button type="button" data-star="2" role="radio" aria-checked="false" title="不满意">★</button>
+        <button type="button" data-star="3" role="radio" aria-checked="false" title="一般">★</button>
+        <button type="button" data-star="4" role="radio" aria-checked="false" title="满意">★</button>
+        <button type="button" data-star="5" role="radio" aria-checked="false" title="非常满意">★</button>
+      </div>
+      <div class="rate-word" id="rateWord">请点星星打分</div>
+      <div class="rate-tags" id="rateTags"></div>
+      <textarea class="rate-text" id="rateText" rows="3" maxlength="500"
+                placeholder="想补充点什么？（选填，最多 500 字）"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="rateSubmit">提交评价</button>
+    </div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
