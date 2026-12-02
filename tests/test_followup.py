@@ -52,9 +52,15 @@ def _fresh_session(db, user_id: int) -> str:
 
     别的用例可能把该用户最近的会话置成 human（人工接管中），跟单会主动跳过，
     这样测试就会随机失败。这里显式给一个 open 会话，让触发条件只取决于场景配置。
+
+    `updated_at` 必须用 `clock.to_app()` 而不是 `datetime.now()`：跟单的
+    `_session_for()` 是按 `updated_at desc` 挑会话的，而应用其它地方写的都是
+    APP_TZ 口径的 naive 时间。宿主机时区不等于 APP_TZ 时（CI 是 UTC），
+    `datetime.now()` 写出来的值比库里所有会话"早 8 小时"，这条本该最新的会话
+    会排到最后，被挑中的是别人留下的 human 会话 —— 跟单全被 human_gate 拦掉。
     """
     s = ChatSession(channel="web", channel_user_id=str(user_id), user_id=user_id,
-                    status="open", updated_at=datetime.now())
+                    status="open", updated_at=clock.to_app(clock.now_utc()))
     db.add(s)
     db.commit()
     db.refresh(s)
