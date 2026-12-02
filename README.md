@@ -243,12 +243,29 @@ sudo mkdir -p /opt/ecom-cs-agent && sudo chown $USER /opt/ecom-cs-agent
 
 ```caddy
 cs.example.com {
-    reverse_proxy 127.0.0.1:8000
+    # /chat 必须关缓冲，否则整段回答攒到最后一次性吐出
+    handle /chat* {
+        reverse_proxy 127.0.0.1:8000 {
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            flush_interval -1
+        }
+    }
+    handle {
+        encode gzip                     # 静态资源压一下；/chat 走上面那条，不压缩
+        reverse_proxy 127.0.0.1:8000 {
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            flush_interval -1
+        }
+    }
 }
 ```
 
-> SSE 要求反代**关掉响应缓冲**（Caddy 默认不缓冲，nginx 需 `proxy_buffering off;`），否则流式回答会整段吐出。
-> 直连（不用反代）时在服务器 `.env` 里加 `BIND_ADDR=0.0.0.0`，并自己确认防火墙。
+> 两个细节：**`/chat*` 单独拎出来不压缩**——gzip 会在中间缓冲，出问题时很难分辨是模型慢还是压缩攒包；
+> **要配 `TRUSTED_PROXIES`**（容器化部署填 docker 网关，如 `172.18.0.1`），否则应用不采信 `X-Forwarded-For`，
+> 所有访客共用 Caddy 的 127.0.0.1 一个限流窗口，等于限流与人手 IP 统计全失效。
+> nginx 对应写法是 `proxy_buffering off;`；直连（不用反代）时在服务器 `.env` 里加 `BIND_ADDR=0.0.0.0` 并自己确认防火墙。
 
 **回滚**：镜像按 commit 打了标签，服务器上换标签即可，无需重新构建：
 
