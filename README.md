@@ -193,6 +193,10 @@ docker build -t ecom-cs-agent:latest .
 docker run --rm -p 8000:8000 --env-file .env -v "$PWD/data:/app/data" --init ecom-cs-agent:latest
 ```
 
+> **用 `docker compose exec` 改过知识库/向量之后，必须重启 app 容器**。
+> Chroma 的 PersistentClient 在进程内缓存了 segment 元数据：另起一个进程删向量（`seed_config.py --drop-legacy`、`init_knowledge.py` 重灌等）之后，正在跑的服务进程再检索会抛异常，SSE 表现为 `route=rag` 之后直接 `INTERNAL_ERROR`，而单独调 `retrieve()` 又是好的——很容易误判成模型故障。重启一次即恢复：
+> `docker compose -f docker-compose.prod.yml restart app`。日常在「配置中心」里改知识（走 API、同一进程）没有这个问题。
+
 > `docker-compose.yml` 里 `env_file` 用了 `required: false`（Compose ≥ 2.24）。老版本 Compose 会报 `Additional property required is not allowed`，删掉这两行、改成 `env_file: [.env]` 即可。
 > Dockerfile / compose / `.dockerignore` 在 `.gitattributes` 里锁了 **LF** —— 本机 `core.autocrlf=true`，CRLF 的 Dockerfile 会让 `RUN` 报 `/bin/sh: Syntax error`。
 
