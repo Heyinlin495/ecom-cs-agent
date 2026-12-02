@@ -267,6 +267,16 @@ cs.example.com {
 > 所有访客共用 Caddy 的 127.0.0.1 一个限流窗口，等于限流与人手 IP 统计全失效。
 > nginx 对应写法是 `proxy_buffering off;`；直连（不用反代）时在服务器 `.env` 里加 `BIND_ADDR=0.0.0.0` 并自己确认防火墙。
 
+安全优先的变体：`.env` 里置 `COOKIE_SECURE=true`（cookie 带 `Secure`，应用同时会发 HSTS），此时**明文入口不要再反代**，改成直接跳走，否则会出现「http 登录提示成功、cookie 被浏览器丢弃」的假故障：
+
+```caddy
+http://cs.example.com {
+	redir https://cs.example.com{uri} 301
+}
+```
+
+> `301` 会把 POST 降级成 GET（脚本客户端在 http 下 POST 会变成对 GET 的请求）。前端在 HTTPS 页面里发相对路径请求不受影响；要让非浏览器客户端也保留方法，把 `301` 换成 `308`。
+
 **回滚**：镜像按 commit 打了标签，服务器上换标签即可，无需重新构建：
 
 ```bash
