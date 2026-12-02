@@ -271,11 +271,11 @@ cs.example.com {
 
 ```caddy
 http://cs.example.com {
-	redir https://cs.example.com{uri} 301
+	redir https://cs.example.com{uri} 308
 }
 ```
 
-> `301` 会把 POST 降级成 GET（脚本客户端在 http 下 POST 会变成对 GET 的请求）。前端在 HTTPS 页面里发相对路径请求不受影响；要让非浏览器客户端也保留方法，把 `301` 换成 `308`。
+> 用 `308` 而不是 `301`：**308 保留请求方法与 body**，脚本客户端在 http 下 `POST /chat` 会自动跟随到 https 且仍是 POST；`301` 会把 POST 降级成 GET（跟随过去拿到 405）。前端在 HTTPS 页面里发相对路径请求两种都无差别。
 
 **回滚**：镜像按 commit 打了标签，服务器上换标签即可，无需重新构建：
 
