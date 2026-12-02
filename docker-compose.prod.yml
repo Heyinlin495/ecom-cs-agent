@@ -54,6 +54,11 @@ services:
     tmpfs:
       - /tmp
 
+    # 这台机器只有 2GB 内存，且 ad-agent-backend 常驻约 790MB。
+    # 给本服务设上限：真撑不住时是它自己被 OOM 掉，而不是把整台机器拖进 swap 假死。
+    # chromadb + numpy 导入峰值较高，768m 是留了余量的值，别改成 256m 之类。
+    mem_limit: 768m
+
     stop_grace_period: 20s
 
     logging:
