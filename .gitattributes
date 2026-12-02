@@ -2,3 +2,14 @@
 # （症状：'s' 不是内部或外部命令、连字符行被截断、%VAR% 展开为空）
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Dockerfile / compose 必须 LF：本机 core.autocrlf=true 会把检出内容转成 CRLF，
+# 而 Dockerfile 的 RUN 是交给 /bin/sh 按 LF 解析的，CRLF 会在行尾多出一个 \r，
+# 报 "/bin/sh: 1: Syntax error: word unexpected" 或把续行符 \ 弄坏。
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.Dockerfile text eol=lf
+.dockerignore text eol=lf
+docker-compose*.yml text eol=lf
+docker-compose*.yaml text eol=lf
+*.sh text eol=lf

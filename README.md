@@ -158,6 +158,44 @@ python scripts/load_test.py --target http --concurrency 4 --rounds 2   # /chat �
 
 输出 p50 / p95 / p99 / 最大耗时、错误率，以及 `503` 和 `database is locked` 的次数；`--json` 另出一行摘要给 CI。写库目标默认落在 `data/loadtest` 隔离库，跑完即删（`--keep` 保留）；`--no-isolated` 才会写当前库。SQLite 下并发写的尾延迟来自 `busy_timeout` 排队，**没有锁错误但 p99 抬高是正常的**，要压平只能换 MySQL（见第 9 节）。回归层面 `tests/test_concurrency.py` 固化四件事：并发写不抛锁错且数量一条不少、工单号不撞、按会话过滤不串号、连接池上限 ≥ `CHAT_WORKERS × 2`。
 
+### 2.9 Docker 本地开发
+
+```bash
+cp .env.example .env          # 首次；已有 .env 直接沿用
+docker compose up --build     # 构建 + 启动，改 app/ web/ 下的文件自动重载
+docker compose logs -f app    # 跟日志（首次启动会建表、建向量库目录，等 5–15s）
+docker compose exec app pytest -q          # 容器内跑全量测试
+docker compose exec app python scripts/init_knowledge.py   # 预置知识入库
+docker compose down           # 停止；data/ 在宿主机上，数据库与向量不丢
+```
+
+页面：客户页 <http://127.0.0.1:8000/app/>、工作台 <http://127.0.0.1:8000/app/agent.html>、Swagger <http://127.0.0.1:8000/docs>。
+
+镜像设计要点（改 Dockerfile 前先看这里，别把这些优化改回去）：
+
+| 做法 | 为什么 |
+|---|---|
+| 双阶段 + `--prefix=/install` | runtime 只带 `site-packages` 与业务代码，pip、gcc、构建缓存一概不进镜像 |
+| 不装 `build-essential` | chromadb / onnxruntime / numpy / cryptography / Pillow 都有 manylinux wheel，装编译器只多 200MB 且拖慢构建 |
+| 依赖层在 `COPY` 代码之前 | 只改 `.py` 时依赖层直接命中缓存，重建只需几秒 |
+| `--mount=type=cache` 挂 pip 缓存 | 重复构建不重新下载 wheel；缓存不落进镜像层 |
+| 健康检查用 `python -c urllib` | slim 没有 curl，为 `/health` 装一个 curl 等于白送攻击面 |
+| 非 root（uid 10001）+ `cap_drop: ALL` | 容器逃逸后的权限面收敛 |
+| 单 worker | 指标 / 限流计数 / ASR 日配额 / 对话线程池都是**进程内**状态，多 worker 会让 `/metrics` 只统计到一部分请求、限流额度被放大 N 倍。并发靠 `.env` 里的 `CHAT_WORKERS` |
+| 不开 `--proxy-headers` | uvicorn 无条件采信 `X-Forwarded-For` 时，客户端自带一个头就能伪造来源 IP 绕开限流（`TRUSTED_PROXIES` 白名单随之失效）。放 nginx 后面时在那一层配 |
+
+Linux 宿主机注意：容器以 uid 10001 运行，直接挂载 `./data` 可能不可写（`unable to open database file`）。用 `DOCKER_UID=$(id -u) DOCKER_GID=$(id -g) docker compose up` 或 `sudo chown -R 10001:10001 data`。Windows / macOS 的 Docker Desktop 无此问题。
+
+只跑镜像（不带源码挂载、不带 reload）：
+
+```bash
+docker build -t ecom-cs-agent:latest .
+docker run --rm -p 8000:8000 --env-file .env -v "$PWD/data:/app/data" --init ecom-cs-agent:latest
+```
+
+> `docker-compose.yml` 里 `env_file` 用了 `required: false`（Compose ≥ 2.24）。老版本 Compose 会报 `Additional property required is not allowed`，删掉这两行、改成 `env_file: [.env]` 即可。
+> Dockerfile / compose / `.dockerignore` 在 `.gitattributes` 里锁了 **LF** —— 本机 `core.autocrlf=true`，CRLF 的 Dockerfile 会让 `RUN` 报 `/bin/sh: Syntax error`。
+
 ---
 
 ## 3. 演示账号

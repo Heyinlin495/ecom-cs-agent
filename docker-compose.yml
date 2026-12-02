@@ -1,0 +1,116 @@
+# =============================================================================
+#  跨境电商 Agent 智能客服系统 — 本地开发编排
+# -----------------------------------------------------------------------------
+#  用法：
+#    cp .env.example .env          # 首次（也可直接沿用已有的 .env）
+#    docker compose up --build     # 构建并启动，改 .py 自动重载
+#    docker compose logs -f app    # 看日志
+#    docker compose exec app pytest -q      # 容器内跑测试
+#    docker compose down           # 停止（data/ 在宿主机上，数据不丢）
+#
+#  页面：
+#    客户页      http://127.0.0.1:8000/app/
+#    客服工作台  http://127.0.0.1:8000/app/agent.html
+#    Swagger     http://127.0.0.1:8000/docs
+#
+#  与 Dockerfile 的关系：同一个镜像，这里额外把源码 bind mount 上去 + 开 --reload。
+#  Python 依赖装在镜像的 /usr/local，挂载 ./ 到 /app 不会遮住它们。
+#
+#  Linux 用户注意：容器以 uid 10001 运行，直接挂载 ./data 时宿主机目录可能不可写，
+#  会报 "unable to open database file"。两种解法，任选其一：
+#    DOCKER_UID=$(id -u) DOCKER_GID=$(id -g) docker compose up
+#    sudo chown -R 10001:10001 data
+#  Windows / macOS（Docker Desktop）没有这个问题，可忽略。
+# =============================================================================
+
+name: ecom-cs-agent
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ecom-cs-agent:dev
+    container_name: ecom-cs-app
+
+    # 回收僵尸进程：uvicorn 会 fork reloader 子进程，没有 init 时容易留 defunct
+    init: true
+
+    ports:
+      - "${APP_PORT:-8000}:8000"
+
+    # .env 不存在也不报错（Compose ≥ 2.24）。缺省时应用以空 API_KEY 启动，
+    # 对话会挂在模型调用上，接口本身是通的
+    env_file:
+      - path: .env
+        required: false
+
+    environment:
+      # 容器内必须 0.0.0.0，否则只在容器自己的 loopback 上监听，宿主机访问不到
+      HOST: 0.0.0.0
+      PORT: "8000"
+
+    volumes:
+      # 源码热挂载：改 app/ web/ scripts/ 立刻生效，不用重建镜像。
+      # data/ 也随之落在宿主机 ./data，SQLite / Chroma / 上传图片都留在本地便于排查
+      - .:/app
+      # 覆盖掉镜像里那份代码，但依赖在 /usr/local 不受影响
+
+    # 只监听 app/ 与 web/：不指定 --reload-dir 会连挂载进来的 .venv（约 900MB，
+    # 里面是宿主机 Windows 的 3.14 二进制）一起 watch，启动要多花十几秒
+    command:
+      - python
+      - -m
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /app/app
+      - --reload-dir
+      - /app/web
+      - --no-server-header
+
+    # 单 worker：指标 / 限流计数 / ASR 日配额 / 对话线程池都是进程内状态，
+    # 多 worker 会让 /metrics 只统计到一部分请求、限流额度被放大 N 倍。
+    # 并发靠 .env 里的 CHAT_WORKERS，不要在这里加 --workers。
+
+    # 保留 20s 让 SSE 连接和工单写入收尾（uvicorn 收到 SIGTERM 后会等存活连接）
+    stop_grace_period: 20s
+
+    # 容器内提权空间清零：uvicorn 监听 8000 不需要任何 capability
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+    # 访问宿主机上的 MySQL / 本地模型网关时用 host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    # 开发环境不自动重启：崩了要能看见，而不是无限重启掩盖问题
+    restart: "no"
+
+    # 日志封顶，避免长期开着把磁盘写满
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # 首次启动要建表 + 建向量库目录，给足 90s（--reload 模式比镜像默认更慢）
+      start_period: 90s

@@ -1,0 +1,35 @@
+# 构建上下文瘦身：.venv 约 900MB、data 约 11MB，全部排除后上下文只剩几 MB，
+# 发送给 daemon 的时间和 COPY 层缓存失效的概率都随之下降。
+.venv/
+.git/
+.github/
+.pytest_cache/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 运行时数据绝不进镜像：SQLite / 向量库 / 上传图片 / 日志都在运行时生成
+data/
+
+# 密钥单独排除。即使有人把 .env 改名为 .env.local 也不能进镜像
+.env
+.env.*
+!.env.example
+
+# 测试与文档：镜像里不跑 pytest（compose 会把 tests/ 挂进来），文档不参与运行
+tests/
+docs/
+*.md
+!README.md
+
+# 本地工具与编辑器状态
+.workbuddy/
+.claude/
+.streamlit/
+.idea/
+.vscode/
+.DS_Store
+
+# Windows 专用脚本，容器里用不到
+start.bat
+stop.bat
