@@ -58,9 +58,13 @@ def _load_docx(p: Path) -> str:
 def load_text_from_bytes(data: bytes, file_name: str) -> str:
     """从上传字节流解析。pdf/docx 需要落盘后由对应库读取。
 
-    临时文件名必须唯一：上传入口是 `asyncio.to_thread` 并发执行的，两个客服同时传
+    临时文件名必须唯一：上传入口在 heavy_pool 里并发执行，两个客服同时传
     `faq.pdf` 若共用 `_tmp_faq.pdf`，一个线程覆盖后另一个解析到别人的内容，
     或者一个线程 unlink 时另一个还在读（Windows 直接 PermissionError）。
+
+    临时目录必须是 `data/tmp`，**不能是 `data/uploads`**：后者被 `/uploads` 静态公开
+    挂载，解析中途崩溃（进程被杀、库抛异常）会留下一个可直接下载的文档 ——
+    知识库里往往是内部价格政策与 FAQ 原文，不该出现在公网可枚举的目录下。
     """
     ext = Path(file_name).suffix.lower()
     if ext in (".txt", ".md", ".markdown"):
@@ -69,8 +73,9 @@ def load_text_from_bytes(data: bytes, file_name: str) -> str:
 
     from app.core.config import settings
 
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    tmp = settings.upload_dir / f"_tmp_{uuid.uuid4().hex}_{Path(file_name).name}"
+    tmp_dir = settings.data_dir / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = tmp_dir / f"_tmp_{uuid.uuid4().hex}_{Path(file_name).name}"
     tmp.write_bytes(data)
     try:
         return load_text(tmp)

@@ -11,6 +11,13 @@ data/shots/
 *.log
 data/.secret_key
 data/app.db
+# SQLite 的 WAL / SHM 里是还没 checkpoint 的明文业务数据（消息、地址、电话）。
+# `data/*.db` 不匹配 `app.db-wal`（后缀不是 .db），所以必须单独列出来 ——
+# 否则一次 `git add .` 就会把客户对话提交进仓库。
+data/*.db-wal
+data/*.db-shm
+# 知识库解析的临时文件（可能含内部价格政策 / FAQ 原文）
+data/tmp/
 data/backup/
 
 data/archive/
