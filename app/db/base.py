@@ -39,8 +39,9 @@ if _is_sqlite:
         cur.execute("PRAGMA journal_mode=WAL")
         # NORMAL：WAL 下仍然安全（崩溃不丢库），但每次提交少一次 fsync，写入快一个数量级
         cur.execute("PRAGMA synchronous=NORMAL")
-        # 写锁等待：并发写不再直接抛 locked，而是最多等 5s
-        cur.execute("PRAGMA busy_timeout=5000")
+        # 写锁等待：并发写不再直接抛 locked，而是最多等一会儿。32 个对话线程同时
+        # 提交消息时，5s 在慢盘上偶发不够（WAL 下每次 commit 仍要串行拿写锁）。
+        cur.execute("PRAGMA busy_timeout=10000")
         cur.close()
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
@@ -58,6 +59,8 @@ def get_db() -> Generator[Session, None, None]:
 def ensure_dirs() -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    # 知识库解析的临时文件目录：与公开的 /uploads 分开（见 knowledge/loader.py）
+    (settings.data_dir / "tmp").mkdir(parents=True, exist_ok=True)
     settings.chroma_path.mkdir(parents=True, exist_ok=True)
     settings.log_dir.mkdir(parents=True, exist_ok=True)
     os.makedirs(os.path.join(settings.data_dir, "logs"), exist_ok=True)

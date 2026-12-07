@@ -31,10 +31,13 @@ CREATE TABLE IF NOT EXISTS `session` (
   flow_state        JSON NULL COMMENT '问答流游标 {flow_id,node_id,expires}',
   deleted_at        DATETIME NULL COMMENT '客户删除会话（软删除）：列表不返回、链接 404，数据保留供客服追溯',
   claim_hash        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '匿名会话访问凭证 sha256；登录会话为空',
+  last_message_id   INT NULL COMMENT '最近一条消息 id（历史列表排序键，由写入消息的一端维护）',
   created_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at        DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_session_user (user_id),
   KEY idx_session_status (status),
+  KEY idx_session_user_deleted (user_id, deleted_at),
+  KEY idx_session_user_last (user_id, deleted_at, last_message_id),
   CONSTRAINT fk_session_user FOREIGN KEY (user_id) REFERENCES `user`(id)
 ) ENGINE=InnoDB COMMENT='会话';
 
@@ -56,6 +59,7 @@ CREATE TABLE IF NOT EXISTS `message` (
   KEY idx_message_session (session_id),
   KEY idx_message_created (created_at),
   KEY idx_message_fault_created (fault, created_at),
+  KEY idx_message_created_session (created_at, session_id),
   CONSTRAINT fk_message_session FOREIGN KEY (session_id) REFERENCES `session`(id)
 ) ENGINE=InnoDB COMMENT='消息';
 
@@ -71,7 +75,8 @@ CREATE TABLE IF NOT EXISTS `intent_log` (
   entities    JSON,
   method      VARCHAR(16) DEFAULT 'llm' COMMENT 'llm|rule',
   created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_intent_session (session_id)
+  KEY idx_intent_session (session_id),
+  KEY idx_intent_created (created_at)
 ) ENGINE=InnoDB COMMENT='意图识别日志';
 
 -- 5. 知识文档登记
@@ -104,7 +109,8 @@ CREATE TABLE IF NOT EXISTS `tool_call_log` (
   duration_ms INT DEFAULT 0,
   retry_count INT DEFAULT 0,
   created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_tool_session (session_id)
+  KEY idx_tool_session (session_id),
+  KEY idx_tool_created (created_at)
 ) ENGINE=InnoDB COMMENT='工具调用日志';
 
 -- 7. 工单

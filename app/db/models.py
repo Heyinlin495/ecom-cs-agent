@@ -22,6 +22,8 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
+    update,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -73,7 +75,12 @@ class Session(Base):
     # 「我的历史会话」与跟单取会话都是 `WHERE user_id = ? AND deleted_at IS NULL`：
     # 没有这个复合索引时每次打开历史列表都是 session 全表扫（几万会话就肉眼可见地卡）。
     # 单列 user_id 不够用 —— 过滤条件里 deleted_at 永远同时在。
-    __table_args__ = (Index("ix_session_user_deleted", "user_id", "deleted_at"),)
+    # 第二条把排序列（last_message_id）也带上：列表按「最后一条消息」倒序，
+    # 排序键不在索引里时 SQLite 仍要临时排序一次。
+    __table_args__ = (
+        Index("ix_session_user_deleted", "user_id", "deleted_at"),
+        Index("ix_session_user_last", "user_id", "deleted_at", "last_message_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
@@ -94,6 +101,12 @@ class Session(Base):
     # 都会永久泄露一整段包含地址/电话的对话。现在匿名会话必须同时持有它才能读或续聊。
     # 登录会话为空串 —— 归属由 user_id 判定，不需要第二把钥匙。
     claim_hash: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # 最近一条消息的 id = 历史会话列表的排序键。
+    # 以前是 `ORDER BY (SELECT MAX(id) FROM message WHERE session_id = session.id) DESC`：
+    # 每个候选会话各算一次相关子查询，而且排序键是算出来的、走不了任何索引，
+    # 会话上千后打开「历史会话」就是肉眼可见地慢。
+    # 由文件末尾的 Message after_insert 事件自动维护 —— 不依赖各写入路径自己记得更新。
+    last_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
@@ -107,7 +120,12 @@ class Message(Base):
     __tablename__ = "message"
     # /metrics 与巡检每 15s 统计「近一小时故障回答」，没索引就是每次全表扫 message：
     # 复合索引 (fault, created_at) 正好覆盖 `fault = 1 AND created_at >= since`。
-    __table_args__ = (Index("ix_message_fault_created", "fault", "created_at"),)
+    # 第二条给「近 24h 活跃会话数」用（COUNT(DISTINCT session_id) WHERE created_at >= ?）：
+    # 把 session_id 也塞进索引，这个每 15 秒一次的统计就只读索引、不回表。
+    __table_args__ = (
+        Index("ix_message_fault_created", "fault", "created_at"),
+        Index("ix_message_created_session", "created_at", "session_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # 索引必须有：load_history / 会话回放 / 前端 6s 轮询都按 session_id 过滤，否则每次都全表扫描
@@ -155,7 +173,8 @@ class IntentLog(Base):
     confidence: Mapped[float] = mapped_column(Float)
     entities: Mapped[dict] = mapped_column(JSON, default=dict)
     method: Mapped[str] = mapped_column(String(16), default="llm")  # llm | rule | llm+rule
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    # 归档任务按 created_at < cutoff 删冷数据：没有索引时每天全表扫这张只增不减的表
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
 
 
 class KnowledgeDoc(Base):
@@ -187,7 +206,8 @@ class ToolCallLog(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    # 同 IntentLog：归档按时间窗删除，缺索引就是全表扫
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -496,3 +516,26 @@ class ShopProfile(Base):
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)   # NULL = 不显示评分
     badge: Mapped[str] = mapped_column(String(32), default="")           # "" = 不显示标签
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+# ---------------------------------------------------------------------------
+# 会话排序键：消息落库时自动维护 session.last_message_id
+# ---------------------------------------------------------------------------
+@event.listens_for(Message, "after_insert")
+def _touch_session_last_message(_mapper, connection, target: Message) -> None:
+    """每条消息 INSERT 之后，把所属会话的 last_message_id 推到这条消息上。
+
+    为什么用 mapper 事件而不是在每个写入点手写一行：写消息的路径有五条（客户消息、
+    AI 回答、人工回复、跟单话术、脚本/测试），漏改一处，那个会话就永远排在列表底部，
+    而且不会报错 —— 只有用户发现"刚才聊的会话跑最后去了"。
+
+    走同一个 connection、同一个事务：和 INSERT 一起提交或一起回滚，不会出现
+    「消息没落库但排序键更新了」的错位。
+    """
+    if target.id is None or not target.session_id:
+        return
+    connection.execute(
+        update(Session)
+        .where(Session.id == target.session_id)
+        .values(last_message_id=target.id)
+    )

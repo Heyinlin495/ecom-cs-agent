@@ -37,34 +37,35 @@ def list_sessions(limit: int = Query(default=20, ge=1, le=100),
                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """客户页「历史会话」入口。
 
-    排序按**最后一条消息的 id**，不是 `session.updated_at`：后者只在跟单、工单流转时
-    被动更新，普通对话根本不会碰它 —— 用它排会得到「按创建时间」的顺序，
-    用户昨天聊到一半、今天接着聊的会话会沉到底下。
+    排序按 `session.last_message_id`（最后一条消息的 id），不是 `session.updated_at`：
+    后者只在跟单、工单流转时被动更新，普通对话根本不会碰它 —— 用它排会得到「按创建时间」
+    的顺序，用户昨天聊到一半、今天接着聊的会话会沉到底下。
+    这一列由 `Message` 的 after_insert 事件自动维护（models.py 末尾），排序时能直接走
+    `ix_session_user_last`；以前用 `ORDER BY (SELECT MAX(id) ...)`，每个候选会话各算一次
+    相关子查询，几千个会话就是几千次索引查找 + 一次全量排序。
 
     匿名会话不在这里：没有身份就没法「列出属于我的」，只能靠本地保存的 sid 找回。
     已删除（软删）的会话也不再出现 —— 客户点了删除就该彻底看不见。
     """
-    last_id = (db.query(func.max(Message.id))
-               .filter(Message.session_id == ChatSession.id)
-               .correlate(ChatSession).scalar_subquery())
     alive = (ChatSession.user_id == user.id, ChatSession.deleted_at.is_(None))
     total = db.query(ChatSession).filter(*alive).count()
-    rows = (db.query(ChatSession, last_id.label("mid"))
+    rows = (db.query(ChatSession)
             .filter(*alive)
-            .order_by(last_id.desc())
+            # NULL（还没有任何消息）在 DESC 下自然排在最后
+            .order_by(ChatSession.last_message_id.desc(), ChatSession.id.desc())
             .offset(offset).limit(limit).all())
     if not rows:
         return {"total": total, "items": []}
 
-    mids = [mid for _, mid in rows if mid]
+    mids = [s.last_message_id for s in rows if s.last_message_id]
     last = {m.id: m for m in db.query(Message).filter(Message.id.in_(mids)).all()} if mids else {}
     counts = dict(db.query(Message.session_id, func.count(Message.id))
-                  .filter(Message.session_id.in_([s.id for s, _ in rows]))
+                  .filter(Message.session_id.in_([s.id for s in rows]))
                   .group_by(Message.session_id).all())
 
     items = []
-    for s, mid in rows:
-        m = last.get(mid)
+    for s in rows:
+        m = last.get(s.last_message_id)
         items.append({
             "session_id": s.id,
             "status": s.status,

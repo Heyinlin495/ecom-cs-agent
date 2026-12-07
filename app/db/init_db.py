@@ -42,6 +42,13 @@ _EXTRA_SQLITE_INDEXES = (
     # 「我的历史会话」/ 清空会话 / 跟单取会话：WHERE user_id AND deleted_at IS NULL。
     # 缺这条时每次打开历史列表都是 session 全表扫。
     "CREATE INDEX IF NOT EXISTS ix_session_user_deleted ON session (user_id, deleted_at)",
+    # 历史列表按 last_message_id 倒序：把排序列也放进索引，ORDER BY 不再临时排序
+    "CREATE INDEX IF NOT EXISTS ix_session_user_last ON session (user_id, deleted_at, last_message_id)",
+    # 归档按 created_at < cutoff 删冷数据（这两张表只增不减，没索引就是每天全表扫）
+    "CREATE INDEX IF NOT EXISTS ix_intent_log_created_at ON intent_log (created_at)",
+    "CREATE INDEX IF NOT EXISTS ix_tool_call_log_created_at ON tool_call_log (created_at)",
+    # /metrics 的「近 24h 活跃会话数」：COUNT(DISTINCT session_id) 只读索引不回表
+    "CREATE INDEX IF NOT EXISTS ix_message_created_session ON message (created_at, session_id)",
     # 一个订单只允许一条退款记录：check-then-act 在并发下挡不住重复退款，交给唯一索引兜底
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_refund_order ON refund (order_id)",
 )
@@ -79,6 +86,8 @@ _EXTRA_SQLITE_COLUMNS = (
     ("user", "timezone", "VARCHAR(64) NOT NULL DEFAULT ''"),
     # 匿名会话访问凭证（sha256）。存量行为空 → 校验 fail-closed，客户端会重开会话
     ("session", "claim_hash", "VARCHAR(64) NOT NULL DEFAULT ''"),
+    # 历史会话列表的排序键（最近一条消息 id），老库补上后回填一次
+    ("session", "last_message_id", "INTEGER"),
     # 客户随消息发来的图片（/uploads/xxx.jpg）；只存本服务上传接口的 URL
     ("message", "media_url", "VARCHAR(255)"),
 )
@@ -99,6 +108,12 @@ def _ensure_columns() -> None:
                 # 老库里 trace_id 非空的行都是「故障兜底」时期写进去的，补上标记
                 if (table, col) == ("message", "fault"):
                     conn.execute(text("UPDATE message SET fault = 1 WHERE trace_id IS NOT NULL"))
+                elif (table, col) == ("session", "last_message_id"):
+                    # 排序键只回填一次（列刚加上时）：用该会话现有消息里的最大 id
+                    conn.execute(text(
+                        "UPDATE session SET last_message_id = "
+                        "(SELECT MAX(id) FROM message WHERE message.session_id = session.id)"
+                    ))
             except Exception as e:  # noqa: BLE001
                 print(f"[init_db] 补列失败（可忽略）: {table}.{col} -> {e}")
 
@@ -346,8 +361,10 @@ def init_db(seed: bool = True) -> None:
     """建表；seed=True 且库为空时写入 Mock 数据。"""
     ensure_dirs()
     Base.metadata.create_all(engine)
-    _ensure_indexes()
+    # 先补列、再补索引：ix_session_user_last 依赖 last_message_id，顺序反了会建失败，
+    # 而失败被 try/except 吞掉后只留一行 print —— 索引就静默地永远不存在了。
     _ensure_columns()
+    _ensure_indexes()
     _stamp_alembic()
     if not seed:
         return
