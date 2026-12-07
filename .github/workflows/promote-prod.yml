@@ -97,8 +97,11 @@ jobs:
           # 现有签名密钥：.env 显式配置过就用现值；留空的从数据卷里的自动生成文件读。
           SECRET="$(grep -E '^SECRET_KEY=' .env | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
           if [ -z "$SECRET" ]; then
+            # </dev/null 是必须的：docker compose exec 默认把 stdin 转发给容器，
+            # 而这里的 stdin 是 ssh 的 heredoc —— 不加就会把脚本剩余部分吃掉，
+            # 表现是"步骤绿了但一条都没改"。
             SECRET="$(docker compose -f docker-compose.prod.yml exec -T app \
-              cat /app/data/.secret_key 2>/dev/null | tr -d '[:space:]' || true)"
+              cat /app/data/.secret_key </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
           fi
           if [ -z "$SECRET" ]; then
             echo "::error::取不到现有 SECRET_KEY（.env 为空且数据卷里也没有），中止；不会生成新密钥"
@@ -127,11 +130,11 @@ jobs:
           rollback() {
             echo "::error::$1，回滚 .env 并重启"
             mv -f "$backup" .env
-            docker compose -f docker-compose.prod.yml up -d
+            docker compose -f docker-compose.prod.yml up -d </dev/null
             exit 1
           }
 
-          docker compose -f docker-compose.prod.yml up -d --remove-orphans
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans </dev/null
 
           ok=0
           for _ in $(seq 1 30); do
