@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>客服工作台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="agent.css">
+<link rel="stylesheet" href="app.css?v=20261208">
+<link rel="stylesheet" href="agent.css?v=20261208">
 </head>
 <body data-client="agent">
 <div class="bg" aria-hidden="true"></div>
@@ -37,8 +37,9 @@
 
   <!-- 中：回放 + 回复 -->
   <main class="main">
+    <!-- 顶栏不放 ☰（工单列表）/ ⓘ（工单信息）：窄屏这两个抽屉已由底部常驻条提供，
+         和客户页同一套规则——一个功能只留一个入口 -->
     <header class="topbar">
-      <button class="icon only-mobile" id="btnSide" title="工单列表">☰</button>
       <img class="logo" id="logo2" alt="">
       <div class="ident">
         <div class="name">客服工作台</div>
@@ -51,7 +52,6 @@
       <!-- 监控面板是独立页（/app/metrics.html），新窗口打开：它是给运维盯着看的，
            不该占工作台的布局，也不该在客服处理工单时反复抢焦点 -->
       <a class="btn small only-wide" id="btnMetrics" href="metrics.html" target="_blank" rel="noopener">监控</a>
-      <button class="icon only-mobile" id="btnInfo" title="工单信息">ⓘ</button>
       <button class="btn small ghost" id="btnLogout">退出</button>
     </header>
 
@@ -112,8 +112,8 @@
   </div>
 </div>
 
-<script src="common.js"></script>
-<script src="agent.js"></script>
-<script src="config.js"></script>
+<script src="common.js?v=20261208"></script>
+<script src="agent.js?v=20261208"></script>
+<script src="config.js?v=20261208"></script>
 </body>
 </html>

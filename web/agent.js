@@ -499,8 +499,7 @@ function setDrawer(name) {
   $('#mask').hidden = !name;
 }
 const closeDrawers = () => setDrawer(null);
-$('#btnSide').onclick = () => setDrawer('side');
-$('#btnInfo').onclick = () => setDrawer('orders');
+// 顶栏不再放 ☰ / ⓘ：窄屏两个抽屉入口统一在底部常驻条上，宽屏左右栏本来就常显
 $('#mask').onclick = closeDrawers;
 // 抽屉右上角的 × ：renderInfo() 会重建 infoPanel，所以用委托而不是逐个绑定
 document.addEventListener('click', (e) => {

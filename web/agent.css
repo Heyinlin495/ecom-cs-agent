@@ -148,10 +148,10 @@ pre.tools{background:#0F1115; color:#D7DBE3; border-radius:12px; padding:10px 12
   .shell.agent{grid-template-columns:minmax(0,1fr); width:100%;
     height:var(--vvh, 100dvh); margin:var(--vv-top, 0px) 0 0; border-radius:0;
     border:none; overflow:visible; backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none}
-  .only-mobile{display:grid}
-  /* 单栏顶栏只放得下 刷新 / 跨境店小蜜 / 退出，监控面板留给宽屏或直接开 URL。
-     选择器必须与上面那条 `a.btn.small` 等强度（都是 (0,5,1)）才能压住它 ——
-     `.btn.small` 是两个类，只写 `a.only-wide` 是 (0,4,1)，输一格，窄屏照样显示 */
+  /* 窄屏顶栏不放抽屉开关（已由底部常驻条承担），只放得下 刷新 / 跨境店小蜜 / 退出；
+     监控面板留给宽屏或直接开 URL。选择器必须与上面那条 `a.btn.small` 等强度
+     （都是 (0,5,1)）才能压住它 —— `.btn.small` 是两个类，只写 `a.only-wide` 是
+     (0,4,1)，输一格，窄屏照样显示 */
   .shell.agent .topbar a.btn.only-wide{display:none}
   .shell.agent .main,.shell.agent .replay{min-width:0}
   .shell.agent .topbar{gap:6px; padding:10px 10px}
@@ -182,11 +182,12 @@ pre.tools{background:#0F1115; color:#D7DBE3; border-radius:12px; padding:10px 12
   .kb-form{grid-template-columns:1fr}
 }
 
-/* 360/320：顶栏要塞下 ☰ logo 刷新 知识库 ⓘ 退出 六个元素，
-   标题只剩 69px（320 时 36px，显示成「客...」）。让位给按钮，
-   页面身份由 logo + 按钮语义承担。 */
+/* 360/320：☰ 与 ⓘ 已移交底部常驻条，顶栏只剩 logo + 标题 + 刷新 / 配置 / 退出，
+   320 也放得下标题了。原来六个元素抢位才不得不整块隐藏（标题只剩 36px 显示成「客...」）。
+   现在给个下限 52px 兜底：真挤到极限也是省略号，不至于整块消失。 */
 @media (max-width:420px){
-  .shell.agent .topbar .ident{display:none}
+  .shell.agent .topbar .ident{min-width:52px}
+  .shell.agent .topbar .ident .name{font-size:14px}
   .shell.agent .topbar{gap:6px}
 }
 

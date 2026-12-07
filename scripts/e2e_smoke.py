@@ -782,8 +782,12 @@ def check_agent(browser, base: str, rep: Report, shots: bool) -> None:
         hidden = not page.locator("#btnMetrics").is_visible()
         rep.check("agent", "窄屏隐藏监控入口（only-wide）", hidden,
                   "" if hidden else "窄屏仍显示，顶栏会被挤爆")
+        # 顶栏不该再有 ☰ / ⓘ：两个抽屉入口都在底部常驻条上，重复就是占地方
+        stale = page.locator("#btnSide, #btnInfo").count()
+        rep.check("agent", "390 宽顶栏无重复抽屉按钮", stale == 0,
+                  f"仍有 {stale} 个" if stale else "")
         try:
-            page.click("#btnSide")
+            page.click('#drawerSwitch [data-drawer="side"]')
             page.wait_for_timeout(600)
             page.click(".side .drawer-x")
             page.wait_for_timeout(600)

@@ -217,6 +217,12 @@ async def security_headers(req: Request, call_next):
     if resp.headers.get("content-type", "").startswith("text/html"):
         csp = _CSP_DOCS if req.url.path in _DOCS_PATHS else _CSP
         resp.headers.setdefault("Content-Security-Policy", csp)
+    # /app 下的页面与脚本文件名不带 hash，手机浏览器（尤其微信内置 WebView）会
+    # 按 Last-Modified 做启发式缓存，能把旧版 index.html / app.js 缓存几小时——
+    # 表现就是「代码改完了，手机上还是老界面」。no-cache 不是不缓存，而是
+    # 「可以存，但每次必须回源验证」：命中 ETag 返回 304，几十字节的成本。
+    if req.url.path.startswith("/app/"):
+        resp.headers.setdefault("Cache-Control", "no-cache")
     return resp
 
 
