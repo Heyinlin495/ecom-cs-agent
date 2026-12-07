@@ -312,7 +312,7 @@ def check_customer(browser, base: str, rep: Report, shots: bool) -> None:
     rep.check("customer", "回答带反馈按钮", last.locator(".fb").count() > 0)
     shot(page, "customer_chat", shots)
 
-    # 订单面板：宽屏三栏下它是常显的（#btnRight 属于 .only-narrow，专门给窄屏用），
+    # 订单面板：宽屏三栏下它是常显的（窄屏才靠底部常驻条的「订单」抽屉），
     # 所以这里只查内容；抽屉的开合放到下面的 390 用例里测
     panel_text = page.locator("#panel").inner_text() if page.locator("#panel").count() else ""
     rep.check("customer", "订单面板有数据", ("SO" in panel_text) or ("$" in panel_text),
@@ -653,7 +653,8 @@ def check_customer(browser, base: str, rep: Report, shots: bool) -> None:
 
     ctx.close()
 
-    # 窄屏：抽屉与横向溢出。两个断点分开测，因为客户页窄屏的关闭按钮是 .only-narrow
+    # 窄屏：抽屉与横向溢出。两个断点分开测。
+    # 抽屉入口只有底部常驻条（顶栏的 ☰ / ▤ 已按「不重复」去掉），选择器统一走 data-drawer
     for view, label in ((VIEW_MOBILE, "390"), (VIEW_TINY, "320")):
         ctx = browser.new_context(viewport=view, device_scale_factor=1, is_mobile=True, has_touch=True)
         page = ctx.new_page()
@@ -663,17 +664,21 @@ def check_customer(browser, base: str, rep: Report, shots: bool) -> None:
         overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         rep.check("customer", f"{label} 宽无横向溢出", overflow <= 0, f"溢出 {overflow}px")
         # 匿名 + 窄屏时左抽屉会自动打开（引导登录，见 app.js 里 boot 的 setDrawer）。
-        # 所以先确认「关得掉」，再确认「打得开」——上来就点 #btnSide 只会被抽屉挡住。
+        # 所以先确认「关得掉」，再确认「打得开」——上来就点抽屉入口只会被遮罩挡住。
+        # 顶栏不该再有抽屉按钮：留着就是同一个功能出现两遍
+        stale = page.locator("#btnSide, #btnRight").count()
+        rep.check("customer", f"{label} 宽顶栏无重复抽屉按钮", stale == 0,
+                  f"仍有 {stale} 个" if stale else "")
         try:
             if page.locator(".side.open").count() == 0:
-                page.click("#btnSide")
+                page.click('#drawerSwitch [data-drawer="side"]')
                 page.wait_for_timeout(600)
             page.click(".side .drawer-x")
             page.wait_for_timeout(600)
             closed = page.locator(".side.open").count() == 0
             rep.check("customer", f"{label} 宽抽屉能关掉", closed, "" if closed else "点 × 后仍是 open")
 
-            page.click("#btnSide")
+            page.click('#drawerSwitch [data-drawer="side"]')
             page.wait_for_timeout(600)
             rep.check("customer", f"{label} 宽抽屉能打开", page.locator(".side.open").count() > 0)
             page.click(".side .drawer-x")
@@ -682,7 +687,7 @@ def check_customer(browser, base: str, rep: Report, shots: bool) -> None:
             rep.fail("customer", f"{label} 宽抽屉开关", str(e)[:120])
         # 订单抽屉：86vw 宽，遮罩只剩几十像素，只能靠 × 关
         try:
-            page.click("#btnRight")
+            page.click('#drawerSwitch [data-drawer="orders"]')
             page.wait_for_timeout(700)
             opened = page.locator("#orders.open").count() > 0
             page.click(".orders .drawer-x")

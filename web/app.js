@@ -1673,8 +1673,8 @@ function setDrawer(name) {
   $('#mask').hidden = !name;
 }
 function closeDrawers() { setDrawer(null); }
-$('#btnSide').onclick = () => setDrawer('side');
-$('#btnRight').onclick = () => setDrawer('orders');
+// 顶栏不再放 ☰ / ▤：窄屏这两个功能已由底部常驻条提供，两处并存只是重复。
+// 宽屏三栏时左右栏本来就常显，也用不上它们。
 $('#mask').onclick = closeDrawers;
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeDrawers(); });
 // 常驻条：点开着的那个 = 收起；点另一个 = 切过去

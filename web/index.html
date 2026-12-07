@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body data-client="web">
 <div class="bg" aria-hidden="true"></div>
 
 <div class="shell">
@@ -31,9 +31,10 @@
 
   <!-- 中：对话 -->
   <main class="main">
+    <!-- 手机端顶栏只留「身份 + 新建对话」：☰（消息）和 ▤（订单）原来也在这里，
+         但底部常驻条上已经有同样两个入口，同一个功能出现两遍等于让人犹豫点哪个。
+         顶栏的 ＋ 不重复：左栏的「新对话」只有登录用户才有，匿名时这是唯一入口。 -->
     <header class="topbar">
-      <button class="icon only-narrow" id="btnSide" title="消息" aria-label="打开消息列表">☰</button>
-      <button class="icon" id="btnBack" title="新建对话" aria-label="新建对话"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 3.4v9.2M3.4 8h9.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       <img class="logo" alt="" id="brandLogo">
       <div class="ident">
         <!-- 全站唯一的店名占位就在这里：JS（app.js 的 PLACEHOLDER_SHOP）直接读这行文字，
@@ -45,7 +46,7 @@
       </div>
       <div class="spacer"></div>
       <span class="online-pill"><i></i>奶蛙在线</span>
-      <button class="icon only-narrow" id="btnRight" title="订单" aria-label="打开订单面板">▤</button>
+      <button class="icon" id="btnBack" title="新建对话" aria-label="新建对话"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 3.4v9.2M3.4 8h9.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     </header>
 
     <div class="chat" id="chat"></div>
