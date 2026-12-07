@@ -1,0 +1,157 @@
+name: Promote to production mode
+
+# 把服务器 .env 从「演示/开发」切到生产模式（APP_ENV=prod + COOKIE_SECURE + DEMO_MODE=false）。
+#
+# 为什么做成 workflow 而不是让人手敲：
+# 这几项都在服务器的 .env 里（不进仓库，CI 也不覆盖），只能在服务器上改。脚本化的好处是
+# 有审计记录、可重放、并且**失败自动回滚** —— 配置写坏后容器 CrashLoop 是最难现场排查的形态。
+#
+# 关键约束：SECRET_KEY 一律**沿用服务器上的现有值**（.env 里的，或数据卷里的自动生成文件）。
+# 在这里生成新密钥等于把所有已登录用户当场踢下线，且不可恢复。
+#
+# 用法：Actions → Promote to production mode → Run workflow → confirm 填 PROMOTE
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "填 PROMOTE 确认修改生产 .env 并重启服务"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# 与 Deploy 共用同一个串行组：配置迁移不能和「拉镜像 + up -d」交错执行
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  TARGET_APP_ENV: prod
+  TARGET_COOKIE_SECURE: "true"
+  TARGET_DEMO_MODE: "false"
+
+jobs:
+  promote:
+    name: 切换生产模式
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 二次确认
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "PROMOTE" ]; then
+            echo "::error::confirm 必须填 PROMOTE（实际收到：$CONFIRM）"
+            exit 1
+          fi
+
+      - name: 准备 SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          [ -n "${SERVER_HOST:-}" ] || { echo "::error::缺少 Secret SERVER_HOST"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "${SERVER_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$SERVER_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: 修改 .env 并重启（失败自动回滚）
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT || 22 }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/ecom-cs-agent' }}
+        run: |
+          set -eu
+          ssh -p "$SERVER_PORT" -i ~/.ssh/deploy_key "$SERVER_USER@$SERVER_HOST" \
+            "DEPLOY_PATH='$DEPLOY_PATH' APP_ENV_VALUE='$TARGET_APP_ENV' COOKIE_VALUE='$TARGET_COOKIE_SECURE' DEMO_VALUE='$TARGET_DEMO_MODE' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          [ -f .env ] || { echo "::error::缺少 $DEPLOY_PATH/.env"; exit 1; }
+
+          APP_PORT="$(grep -E '^APP_PORT=' .env | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+          APP_PORT="${APP_PORT:-8000}"
+
+          # 沿用当前容器正在用的镜像标签。不显式传的话 compose 会回落到
+          # `${IMAGE_TAG:-latest}`，线上就从 sha-xxx 漂到 latest —— 功能等价，但
+          # 「按 commit 精确回滚」的语义就没了，且下次 Deploy 又会重建一次。
+          current_image="$(docker inspect -f '{{.Config.Image}}' ecom-cs-app 2>/dev/null || true)"
+          cur_tag="${current_image##*:}"
+          if [ -n "$cur_tag" ] && [ "$cur_tag" != "$current_image" ]; then
+            export IMAGE_TAG="$cur_tag"
+            echo "沿用当前镜像标签：$cur_tag"
+          fi
+
+          # 现有签名密钥：.env 显式配置过就用现值；留空的从数据卷里的自动生成文件读。
+          SECRET="$(grep -E '^SECRET_KEY=' .env | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+          if [ -z "$SECRET" ]; then
+            SECRET="$(docker compose -f docker-compose.prod.yml exec -T app \
+              cat /app/data/.secret_key 2>/dev/null | tr -d '[:space:]' || true)"
+          fi
+          if [ -z "$SECRET" ]; then
+            echo "::error::取不到现有 SECRET_KEY（.env 为空且数据卷里也没有），中止；不会生成新密钥"
+            exit 1
+          fi
+
+          backup=".env.bak.$(date +%s)"
+          cp -p .env "$backup"
+          chmod 600 .env "$backup" 2>/dev/null || true
+
+          set_env() {
+            key="$1"; val="$2"
+            if grep -qE "^${key}=" .env; then
+              sed -i "s|^${key}=.*|${key}=${val}|" .env
+            else
+              printf '\n%s=%s\n' "$key" "$val" >> .env
+            fi
+          }
+
+          set_env APP_ENV "$APP_ENV_VALUE"
+          set_env COOKIE_SECURE "$COOKIE_VALUE"
+          set_env DEMO_MODE "$DEMO_VALUE"
+          set_env SECRET_KEY "$SECRET"
+          echo "已更新 .env：APP_ENV=$APP_ENV_VALUE COOKIE_SECURE=$COOKIE_VALUE DEMO_MODE=$DEMO_VALUE SECRET_KEY=<沿用现有值>"
+
+          rollback() {
+            echo "::error::$1，回滚 .env 并重启"
+            mv -f "$backup" .env
+            docker compose -f docker-compose.prod.yml up -d
+            exit 1
+          }
+
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+          ok=0
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:${APP_PORT}/health" >/dev/null 2>&1; then ok=1; break; fi
+            sleep 2
+          done
+          if [ "$ok" != "1" ]; then
+            docker compose -f docker-compose.prod.yml logs --tail=100 app
+            rollback "健康检查 60s 未通过"
+          fi
+
+          # APP_ENV=prod 下 /docs 必须是 404；仍是 200 说明环境变量没进到容器
+          docs_code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${APP_PORT}/docs" || true)"
+          echo "/docs -> $docs_code（期望 404）"
+          if [ "$docs_code" != "404" ]; then
+            rollback "APP_ENV=prod 未生效（/docs 返回 $docs_code）"
+          fi
+
+          docker compose -f docker-compose.prod.yml ps
+          # 只留最近 3 份备份，避免磁盘上堆一排 .env.bak
+          ls -1t .env.bak.* 2>/dev/null | tail -n +4 | xargs -r rm -f
+          echo "PROMOTE_OK：生产模式已生效"
+          REMOTE
