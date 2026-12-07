@@ -26,15 +26,16 @@ from app.core.blocking import (
 from app.core.config import settings
 from app.core.exceptions import AuthError, BizError
 from app.core.logger import get_logger, get_trace_id
-from app.core.ratelimit import RateLimiter, enforce
+from app.core.ratelimit import conversation_limiter, enforce
 from app.dispatcher import dispatcher
 from app.dispatcher.schemas import ChatRequest
 
 router = APIRouter(tags=["聊天"])
 log = get_logger("api")
 
-# 每个 IP 每分钟的对话次数（LLM 调用是主要成本来源）
-_chat_limiter = RateLimiter(settings.chat_rate_per_min, 60)
+# 每个 IP 每分钟的对话次数（LLM 调用是主要成本来源）。
+# 与 /channel/* 共用同一个实例与同一个 scope，三个入口不再各自放大额度。
+_chat_limiter = conversation_limiter()
 
 
 def _sse(event: dict) -> str:

@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.auth import (
@@ -49,13 +49,20 @@ def do_login(body: LoginRequest, request: Request, response: Response, db: Sessi
 
 
 @router.post("/logout", summary="登出（服务端吊销该用户全部令牌）")
-def do_logout(response: Response, user: User | None = Depends(get_optional_user),
+def do_logout(response: Response,
+              x_client: str | None = Header(default=None),
+              user: User | None = Depends(get_optional_user),
               db: Session = Depends(get_db)):
     if user:
         # 版本 +1：已签发的令牌（含其他设备、其他浏览器）立即失效，不必等 72 小时过期
         revoke_tokens(db, user)
-    response.delete_cookie(COOKIE_NAME, path="/")
-    response.delete_cookie(AGENT_COOKIE_NAME, path="/")
+    # 只清当前端的 Cookie。以前两枚都删，客户页点登出会把同浏览器里的工作台登录态
+    # 一起抹掉（两个端是两个账号时尤其莫名其妙）。另一端的令牌已经因 version+1 作废，
+    # 下次请求会拿到 401 并提示重新登录 —— 安全性不变，只是不再"顺手清掉别人的抽屉"。
+    if (x_client or "").lower() == "agent":
+        response.delete_cookie(AGENT_COOKIE_NAME, path="/")
+    else:
+        response.delete_cookie(COOKIE_NAME, path="/")
     return {"ok": True}
 
 

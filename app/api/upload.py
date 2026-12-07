@@ -24,7 +24,7 @@ from fastapi import APIRouter, File, Request, UploadFile
 from app.core.config import ROOT_DIR, settings
 from app.core.exceptions import BizError
 from app.core.quota import DailyQuota
-from app.core.ratelimit import RateLimiter, enforce
+from app.core.ratelimit import RateLimiter, client_key, enforce
 
 router = APIRouter(tags=["上传"])
 
@@ -67,7 +67,9 @@ def is_allowed_url(url: str | None) -> bool:
 @router.post("/upload/image", summary="上传聊天图片（相册）")
 async def upload_image(request: Request, file: UploadFile = File(...)) -> dict:
     enforce(_upload_limiter, request, "upload")
-    if not _quota.take(settings.upload_daily_limit):
+    # 按来源分桶：单个 IP 最多吃掉全局额度的 1/5，避免一个脚本换 IP 把当天额度用光后
+    # 所有正常客户都传不了图（见 core/quota.py）。
+    if not _quota.take(settings.upload_daily_limit, key=client_key(request)):
         raise BizError("UPLOAD_QUOTA_EXCEEDED", "今天的图片上传数量已达上限，请明天再试", 503)
     # 多读 1 字节用来判断「超了」，不必把超大文件整个读进内存
     data = await file.read(MAX_BYTES + 1)

@@ -13,21 +13,22 @@ from app.channels.base import get_channel
 from app.api.deps import check_session_access, claim_token
 from app.core.auth import get_optional_user_lenient
 from app.core.blocking import acquire_chat_slot, release_chat_slot, run_off_loop
-from app.core.config import settings
-from app.core.ratelimit import RateLimiter, enforce
+from app.core.ratelimit import conversation_limiter, enforce
 from app.db.models import User
 from app.dispatcher import dispatcher
 from app.dispatcher.schemas import ChatRequest
 
 router = APIRouter(prefix="/channel", tags=["渠道"])
-_channel_limiter = RateLimiter(settings.chat_rate_per_min, 60)
+# 与 /chat 共用同一个限流器与同一个 scope（"chat"）：同一份模型额度，不该因为
+# 换了入口就多拿一份配额。
+_channel_limiter = conversation_limiter()
 
 
 @router.post("/webhook", summary="Web / 小程序 webhook（统一消息格式）")
 async def webhook(req: ChatRequest, request: Request,
                   user: User | None = Depends(get_optional_user_lenient),
                   claim: str | None = Depends(claim_token)):
-    enforce(_channel_limiter, request, "channel")
+    enforce(_channel_limiter, request, "chat")
     await asyncio.to_thread(check_session_access, req.session_id,
                             user.id if user else None, claim)
     msg = await asyncio.to_thread(
@@ -49,7 +50,7 @@ async def webhook(req: ChatRequest, request: Request,
 async def voice(req: ChatRequest, request: Request,
                 user: User | None = Depends(get_optional_user_lenient),
                 claim: str | None = Depends(claim_token)):
-    enforce(_channel_limiter, request, "channel")
+    enforce(_channel_limiter, request, "chat")
     req.channel = "voice"
     # 写操作确认票据不能跨渠道复用：票据里绑定了 session + 工具 + 参数，channel 不参与签名，
     # 但语音渠道不提供写操作，这里直接丢弃，避免被当成"已确认"。

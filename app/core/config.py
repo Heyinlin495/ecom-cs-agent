@@ -170,6 +170,20 @@ class Settings(BaseSettings):
     # ---------- 服务 ----------
     host: str = "0.0.0.0"
     port: int = 8000
+    # dev | prod。prod 会强制关掉 /docs 与演示账号，并要求 COOKIE_SECURE=true、
+    # SECRET_KEY 显式配置 —— 少了任何一项直接启动失败，比上线后才发现裸奔好。
+    app_env: str = "dev"
+    # 单请求体上限。uvicorn 自己不限制 body 大小，而 /chat、/channel/* 是匿名可用的：
+    # 一个 500MB 的 JSON 会被完整读进内存，768m 的容器直接 OOM 重启。
+    # 图片/语音都是先走独立上传接口再换 URL，这里不需要给到很大。
+    max_request_bytes: int = 8 * 1024 * 1024
+    # 事件循环默认 executor 的线程数（覆盖 Python 默认的 min(32, cpu+4)）。
+    # 2 核容器默认只有 6 个线程，几个并发 ASR + 一次文档入库就能把 /chat 的
+    # 会话预校验堵在 to_thread 上排队 —— 表现为"人不多但发消息一直转圈"。
+    aux_workers: int = 16
+    # 长任务专用线程数：语音转写（最长 30s）与知识库入库（十几秒）只走这个池，
+    # 不再和上面的短任务抢线程。
+    heavy_workers: int = 2
 
     # ------------------------------------------------------------------
     @property

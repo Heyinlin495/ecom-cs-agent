@@ -9,7 +9,6 @@
 """
 from __future__ import annotations
 
-import asyncio
 import time
 
 from fastapi import APIRouter, File, Request, UploadFile
@@ -17,8 +16,9 @@ from fastapi import APIRouter, File, Request, UploadFile
 from app.core import metrics
 from app.core.config import settings
 from app.core.exceptions import BizError
+from app.core.executors import run_heavy
 from app.core.quota import DailyQuota
-from app.core.ratelimit import RateLimiter, enforce
+from app.core.ratelimit import RateLimiter, client_key, enforce
 from app.services import asr as asr_svc
 
 router = APIRouter(tags=["语音"])
@@ -30,9 +30,13 @@ _limiter = RateLimiter(settings.asr_rate_per_min, 60)
 _quota = DailyQuota("asr")
 
 
-def _take_quota() -> bool:
-    """领一次今日额度。limit<=0 表示关闭；跨天按 APP_TZ 的日期重置。"""
-    return _quota.take(settings.asr_daily_limit)
+def _take_quota(key: str) -> bool:
+    """领一次今日额度。limit<=0 表示关闭；跨天按 APP_TZ 的日期重置。
+
+    按来源分桶：单个 IP 最多吃掉全局额度的 1/5。只靠全局上限时，一个换 IP 的脚本
+    把 2000 次用完之后，当天所有正常客户都收不到语音转写。
+    """
+    return _quota.take(settings.asr_daily_limit, key=key)
 
 
 def _reset_quota() -> None:
@@ -71,7 +75,7 @@ async def transcribe(request: Request, file: UploadFile = File(...)) -> dict:
         raise BizError("ASR_DISABLED", "语音识别暂未开放，请用文字输入", 503)
 
     # 配额在文件校验之前扣：无效请求也计数，避免用空文件把检查逻辑刷穿
-    if not _take_quota():
+    if not _take_quota(client_key(request)):
         metrics.inc("asr_requests_total", result="quota")
         raise BizError("ASR_QUOTA_EXCEEDED", "今天的语音识别次数用完了，请改用文字输入", 503)
 
@@ -90,9 +94,10 @@ async def transcribe(request: Request, file: UploadFile = File(...)) -> dict:
         raise BizError("UNSUPPORTED_AUDIO", "这个音频格式识别不了，请改用文字输入")
 
     started = time.monotonic()
-    # 转写是同步阻塞的 HTTP 调用：丢线程池，别卡住事件循环（同 /chat 的 ASR 处理）
+    # 转写是同步阻塞的 HTTP 调用，最长 30s：走 heavy_pool，别让它占住默认 executor
+    # 拖慢 /chat 的会话预校验（见 core/executors.py）。
     try:
-        text = await asyncio.to_thread(asr_svc.transcribe, data, mime)
+        text = await run_heavy(asr_svc.transcribe, data, mime)
     except BizError as e:
         # 上游失败 / 空结果也是"用掉了额度"的一种结果，按错误码分开计数便于告警
         metrics.inc("asr_requests_total", result="error", code=e.code)

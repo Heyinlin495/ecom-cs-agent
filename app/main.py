@@ -4,6 +4,7 @@ Swagger：http://localhost:8000/docs
 """
 from __future__ import annotations
 
+import json
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -17,10 +18,38 @@ from app.core.exceptions import BizError
 from app.core.logger import get_logger, get_trace_id, init_logging, set_trace_id
 from app.db.init_db import init_db
 
+# 生产模式：文档页与演示账号一律关闭（构造 app 时就要定，运行时改不回来）
+_PROD = (settings.app_env or "dev").strip().lower() == "prod"
+
+
+def _assert_prod_ready() -> None:
+    """APP_ENV=prod 时的硬性检查。配置不合格直接启动失败。
+
+    这些都是"上线后才发现就太晚"的项：Cookie 没 Secure 会在 HTTPS 下被浏览器丢弃，
+    密钥自动生成会让多实例互不认令牌，演示模式会把账号密码印在登录框上。
+    """
+    if not _PROD:
+        return
+    problems = []
+    if not settings.cookie_secure:
+        problems.append("COOKIE_SECURE 必须为 true")
+    if not (settings.secret_key or "").strip():
+        problems.append("SECRET_KEY 必须显式配置")
+    if settings.demo_mode:
+        problems.append("DEMO_MODE 必须为 false")
+    if problems:
+        raise RuntimeError("生产模式配置不合格：" + "；".join(problems))
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_logging()
+    _assert_prod_ready()
+    # 事件循环的默认 executor 换成专门的短任务池：默认的 min(32, cpu+4) 在 2 核容器
+    # 上只有 6 个线程，会被 ASR/文档入库占满，连带堵住 /chat 的会话预校验。
+    from app.core.executors import install_default_executor
+
+    install_default_executor()
     init_db()
     get_logger("app").info("服务启动 llm_mode=%s db=%s", settings.llm_mode, settings.database_url)
     # 时区口径：把「库内 naive 按哪个时区解释」和「机器实际时区」一起打出来。
@@ -78,14 +107,16 @@ async def lifespan(_: FastAPI):
         await shutdown_chat_pool()
 
 
+_DOCS_ON = settings.enable_docs and not _PROD
+
 app = FastAPI(
     title="电商 Agent 智能客服系统",
     description="用户咨询 → 意图识别 → 知识检索/工具调用 → 结果返回 → 人工兜底（工单）",
     version="1.0.0",
     lifespan=lifespan,
-    docs_url="/docs" if settings.enable_docs else None,
-    redoc_url="/redoc" if settings.enable_docs else None,
-    openapi_url="/openapi.json" if settings.enable_docs else None,
+    docs_url="/docs" if _DOCS_ON else None,
+    redoc_url="/redoc" if _DOCS_ON else None,
+    openapi_url="/openapi.json" if _DOCS_ON else None,
 )
 app.add_middleware(
     CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
@@ -187,6 +218,85 @@ async def security_headers(req: Request, call_next):
         csp = _CSP_DOCS if req.url.path in _DOCS_PATHS else _CSP
         resp.headers.setdefault("Content-Security-Policy", csp)
     return resp
+
+
+# ---------------------------------------------------------------------------
+# 请求体上限
+# ---------------------------------------------------------------------------
+# uvicorn 不限制 body 大小，FastAPI 的 pydantic 校验发生在**读完整个 body 之后**。
+# /chat、/channel/*、/upload/image 都是匿名可用的，一个 500MB 的 JSON 会被完整读进
+# 内存，768m 的容器直接 OOM 并被 restart 拉起来 —— 反复几次服务就不可用了。
+# 这里在最外层（先于鉴权与解析）拦下来。
+class _BodyTooLarge(Exception):
+    pass
+
+
+def _declared_length(scope) -> int | None:
+    for name, value in scope.get("headers") or ():
+        if name == b"content-length":
+            try:
+                return int(value)
+            except ValueError:
+                return None
+    return None
+
+
+async def _reject_too_large(send) -> None:
+    payload = json.dumps({"code": "PAYLOAD_TOO_LARGE", "message": "请求体过大，请压缩后再试"},
+                         ensure_ascii=False).encode("utf-8")
+    await send({
+        "type": "http.response.start",
+        "status": 413,
+        "headers": [(b"content-type", b"application/json; charset=utf-8"),
+                    (b"content-length", str(len(payload)).encode()),
+                    # 告诉客户端别再往这条连接上灌 body 了
+                    (b"connection", b"close")],
+    })
+    await send({"type": "http.response.body", "body": payload})
+
+
+class BodyLimitMiddleware:
+    """按 Content-Length 快速拒绝；缺该头（分块传输）时在 receive 里累计。"""
+
+    def __init__(self, app, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = int(max_bytes)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or self.max_bytes <= 0:
+            return await self.app(scope, receive, send)
+
+        declared = _declared_length(scope)
+        if declared is not None and declared > self.max_bytes:
+            return await _reject_too_large(send)
+
+        received = 0
+        started = False
+
+        async def _receive():
+            nonlocal received
+            msg = await receive()
+            if msg["type"] == "http.request":
+                received += len(msg.get("body") or b"")
+                if received > self.max_bytes:
+                    raise _BodyTooLarge
+            return msg
+
+        async def _send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, _receive, _send)
+        except _BodyTooLarge:
+            # 已经发过响应头就只能断开连接，不能再写第二段响应
+            if not started:
+                await _reject_too_large(send)
+
+
+app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_bytes)
 
 
 @app.exception_handler(BizError)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
 import threading
 import time
@@ -28,10 +29,12 @@ _PREFIX = "pbkdf2_sha256"
 # OWASP 2023 建议 PBKDF2-SHA256 至少 600k 次。旧库里的 120k 哈希在登录时自动升级。
 _ITERATIONS = 600_000
 
-# 一次 PBKDF2(600k) 约 100–300ms 的单核 CPU。并发登录如果不受限，几十个请求就能
+# 一次 PBKDF2(600k) 约 100–300ms 的 CPU。并发登录如果不受限，几十个请求就能
 # 把 CPU 打满 —— 而按 IP 限流挡不住换 IP 的爆破脚本。这里给哈希计算加一道
 # 进程级闸：同时在算的最多 N 个，其余最多等 2s，等不到直接 503。
-_MAX_CONCURRENT_HASH = 4
+# N 按核数收敛：2 核容器上 4 个并发哈希就等于把 CPU 全占了，登录期间整个服务
+# 都会变慢（对话的工作线程抢不到 CPU 时间片）。
+_MAX_CONCURRENT_HASH = max(1, min(4, (os.cpu_count() or 2) // 2))
 _HASH_GATE = threading.BoundedSemaphore(_MAX_CONCURRENT_HASH)
 _HASH_WAIT_SECONDS = 2.0
 
@@ -207,15 +210,22 @@ def revoke_tokens(db: Session, user: User) -> int:
 # ---------------------------------------------------------------- 依赖
 def _pick_token(authorization: str | None, client: str | None,
                 web_cookie: str | None, agent_cookie: str | None) -> str | None:
-    """令牌来源优先级：Authorization 头 > 按 X-Client 选对应 Cookie > 任一 Cookie。
+    """令牌来源：Authorization 头 > 按 X-Client 取**对应那一个** Cookie。
 
-    显式 Bearer 优先，脚本 / 第三方客户端不受 Cookie 影响。
+    这里**刻意不回落**。以前是 `agent_cookie or web_cookie` / `web_cookie or agent_cookie`
+    双向兜底，后果很具体：同一浏览器先登了客服工作台，再打开客户页（没登录），客户页
+    的请求会因为拿不到 web cookie 而借用 agent cookie —— 页面显示"未登录"，后端却以
+    客服身份执行，`/orders` 返回客服账号的订单、`/chat` 把会话与工单都记到客服名下。
+    两个端本来就是两个账号（演示环境 alice 与 agent01），数据归属直接错乱。
+
+    唯一例外：调用方完全没声明 client（第三方脚本 / 老客户端）时按客户页处理。
+    走 Bearer 的脚本不受影响。
     """
     if authorization and authorization.startswith("Bearer "):
         return authorization[7:].strip()
     if (client or "").lower() == "agent":
-        return agent_cookie or web_cookie
-    return web_cookie or agent_cookie
+        return agent_cookie
+    return web_cookie
 
 
 def _user_from_token(raw: str | None, db: Session) -> User | None:

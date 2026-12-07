@@ -87,3 +87,20 @@ def client_key(request: Request) -> str:
 def enforce(limiter: RateLimiter, request: Request, scope: str) -> None:
     if not limiter.allow(f"{scope}:{client_key(request)}"):
         raise BizError("RATE_LIMITED", "操作过于频繁，请稍后再试", 429)
+
+
+# 对话类入口（/chat、/channel/webhook、/channel/voice）共用同一个计数器。
+# 它们跑的是同一条流水线、烧的是同一份模型额度，各建一个 limiter 再各用一个 scope，
+# 等于把「每 IP 每分钟 N 次」悄悄放大成 3N —— 明面上限流失效了，账单上看得出来。
+_conversation_limiter: RateLimiter | None = None
+_conv_lock = threading.Lock()
+
+
+def conversation_limiter() -> RateLimiter:
+    """进程级共享的对话限流器（懒创建，避免模块导入顺序影响配置读取）。"""
+    global _conversation_limiter
+    if _conversation_limiter is None:
+        with _conv_lock:
+            if _conversation_limiter is None:
+                _conversation_limiter = RateLimiter(settings.chat_rate_per_min, 60)
+    return _conversation_limiter

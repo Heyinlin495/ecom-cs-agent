@@ -1,7 +1,7 @@
 """API 请求/响应模型（Swagger 文档由这些模型自动生成）。"""
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -25,7 +25,6 @@ class ChatRequest(BaseModel):
     confirm_write: bool = Field(default=False, description="已废弃：服务端不再信任该字段，请改用 confirm_token")
     confirm_token: str | None = Field(default=None, max_length=256,
                                       description="写操作二次确认票据，由服务端在上一次响应中下发")
-    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("image_url")
     @classmethod

@@ -1,13 +1,12 @@
 """知识库接口：上传、列表、删除。"""
 from __future__ import annotations
 
-import asyncio
-
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_agent
 from app.core.exceptions import BizError
+from app.core.executors import run_heavy
 from app.db.base import SessionLocal, get_db
 from app.knowledge.loader import SUPPORTED
 from app.knowledge.service import delete_doc, ingest_upload, list_docs
@@ -42,7 +41,9 @@ async def upload(file: UploadFile = File(...),
         finally:
             db.close()
 
-    return await asyncio.to_thread(_ingest)
+    # 解析 + 向量化是十几秒级的重活，走 heavy_pool：既不会和 ASR 互相排队，
+    # 也不会挤占默认 executor 把 /chat 的会话预校验拖住。
+    return await run_heavy(_ingest)
 
 
 @router.get("/documents", summary="文档列表")
